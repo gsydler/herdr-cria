@@ -24,15 +24,16 @@ const withProfile = shell();
 export const win = (path) => path.replaceAll("/", "\\");
 const ps = (script, ...paths) => powershell(script, ...paths.map(win));
 
-// $VISUAL or $EDITOR without its wait flag, else the default app. The program may be
-// quoted, or be a whole path with spaces and no quotes at all. Runs with the person's
-// profile, Windows' counterpart of the login shell.
+// $VISUAL or $EDITOR without its wait flag, else Notepad, by its full path: the default app
+// would run a .bat or .js instead of opening it. The program may be quoted, or be a whole
+// path with spaces and no quotes at all. Runs with the person's profile, Windows'
+// counterpart of the login shell.
 const EDITOR = String.raw`
 $file = $args[0]
 $editor = if ($env:VISUAL) { $env:VISUAL } else { $env:EDITOR }
 $quote = [string][char]34
 $text = ([string]$editor -replace '(^|\s)(--wait|-w)(?=\s|$)', '').Trim()
-if (-not $text) { Invoke-Item -LiteralPath $file; return }
+if (-not $text) { $text = $quote + [Environment]::SystemDirectory + '\notepad.exe' + $quote }
 if ($text.StartsWith($quote)) {
   $end = $text.IndexOf($quote, 1)
   $program = $text.Substring(1, $end - 1)
@@ -98,9 +99,10 @@ export const onShare = (path) => /^[\\/]{2}/.test(path);
  */
 export function commands(system, tools, file) {
   if (system === "windows") return file && onShare(file) ? WINDOWS_SHARE : WINDOWS;
-  if (system === "macos") return { ...UNIX, editor: (p) => editorCommand(p, "open"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]],
+  if (system === "macos") return { ...UNIX, editor: (p) => editorCommand(p, "open -t"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]],
     ...(tools.has("trash") ? { trash: (p) => ["trash", [p]] } : {}) };
-  if (system === "linux") return { ...UNIX, editor: (p) => editorCommand(p, "xdg-open"),
+  // Linux has no command that opens any file as text, only xdg-open's default app.
+  if (system === "linux") return { ...UNIX, editor: (p) => editorCommand(p, ""),
     ...(tools.has("xdg-open") ? { open: (p) => ["xdg-open", [p]], reveal: (p) => ["xdg-open", [dirname(p)]] } : {}),
     ...(tools.has("gio") ? { trash: (p) => ["gio", ["trash", "--", p]] } : {}) };
   return UNIX;

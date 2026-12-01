@@ -274,10 +274,18 @@ test("editor: $EDITOR when $VISUAL is empty", posix, () => {
   assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
 });
 
-test("editor: the system's opener when neither is set", posix, () => {
-  const { dir, out } = fakePosix(PLATFORM === "linux" ? "xdg-open" : "open");
-  assert.equal(editorRun("/a.md", { PATH: `${dir}:${process.env.PATH}` }).status, 0);
-  assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
+test("editor: a text editor when neither is set, never the default app, which runs scripts", posix, () => {
+  const open = fakePosix("open"), xdg = fakePosix("xdg-open");
+  const r = editorRun("/a.command", { PATH: `${open.dir}:${xdg.dir}:${process.env.PATH}` });
+  assert.ok(!existsSync(xdg.out), "xdg-open ran");
+  if (PLATFORM === "macos") {
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readFileSync(open.out, "utf8").trim().split("\n"), ["-t", "/a.command"]);
+  } else {
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Set \$VISUAL or \$EDITOR/);
+    assert.ok(!existsSync(open.out), "open ran");
+  }
 });
 
 test("editor: a program that isn't there fails, for the toast", posix, () => {

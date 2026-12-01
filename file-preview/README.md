@@ -12,7 +12,7 @@ A [Herdr](https://herdr.dev) mod that previews a file in a tab or a split: Markd
 - Live reload: a file on this computer reloads when it changes on disk, keeping Raw, zoom and the open JSON branches.
 - Long files: code and tables show the first 4 MiB of a file over 1 MiB; Markdown and JSON say it's too large. A file that isn't UTF-8 says so.
 - Back: after following a link to another file, ← returns to the previous one.
-- The ⋯ menu: Open in editor (`$VISUAL` or `$EDITOR`, wait flags dropped, else the default app; vim, nano and other terminal editors open in a new Herdr tab when your login shell answers quickly), Open with default app, Reveal in Finder (Explorer on Windows, the containing folder on Linux), Copy path, Copy relative path (from the repo root, else `~/`).
+- The ⋯ menu: Open in editor (`$VISUAL` or `$EDITOR`, wait flags dropped; else TextEdit or Notepad, and on Linux an error, never the default app, which would run a script; vim, nano and other terminal editors open in a new Herdr tab when your login shell answers quickly), Open with default app, Reveal in Finder (Explorer on Windows, the containing folder on Linux), Copy path, Copy relative path (from the repo root, else `~/`).
 - Files on another machine (a remote Herdr space) open in the text-based viewers. Images, PDFs and the open and reveal actions need the file on this computer.
 
 **The viewers**
@@ -50,7 +50,7 @@ or `pane.split` with the same `mod` and `props` for a split.
 
 Herdr asks you to know this before adding a mod:
 
-- **Runs programs:** on macOS and Linux, `sh` (to measure a file, read the start of a long one and stage images), `sips` or `file` (image sizes), `osascript` with PDFKit or `pdftoppm` and `pdfinfo` (PDF pages), `curl` and `file` (web images, after your click), `mv`, `rm` and `find` (in its cache folder only), your login shell (to read `$EDITOR`), and `open` or `xdg-open` for the ⋯ menu. On Windows, PowerShell does all of that, with `curl.exe` for web images and Windows' own PDF renderer, and it loads your PowerShell profile to read `$EDITOR`. Everywhere, `git` (for the relative path) and your editor.
+- **Runs programs:** on macOS and Linux, `sh` (to measure a file, read the start of a long one and stage images), `sips` or `file` (image sizes), `osascript` with PDFKit or `pdftoppm` and `pdfinfo` (PDF pages), `curl` and `file` (web images, after your click), `mv`, `rm` and `find` (in its cache folder only), your login shell (to read `$EDITOR`), and `open` or `xdg-open` for the ⋯ menu. On Windows, PowerShell does all of that, with `curl.exe` for web images and Windows' own PDF renderer, and it loads your PowerShell profile to read `$EDITOR`, with Notepad when it's unset. Everywhere, `git` (for the relative path) and your editor.
 - **Reaches the network** only when you click **Load them** on a Markdown file's web images: https only, at most 5 MB and 10 seconds each, kept only if the result is an image. Fetching them on open would tell their hosts who reads the document, and when. A web link you click opens in your browser. A Markdown link or image pointing at another computer's shared folder is refused, because Windows would connect to it and offer your credentials.
 - **Reads** the file you open, and the local images a Markdown file shows, wherever they are.
 - **Writes** only to `~/.config/herdr-app/data/cria-file-preview/`: copies of the images it shows and rendered PDF pages, deleted after two weeks. It also remembers your Wrap lines choice in Herdr's own storage for the mod.

@@ -59,10 +59,16 @@ test("Unix commands pass paths as arguments, never inside the script", () => {
 });
 
 test("editor off Windows: one process with the file as a value", () => {
-  for (const [system, opener] of [["macos", "open"], ["linux", "xdg-open"]]) {
+  for (const [system, fallback] of [["macos", "open -t"], ["linux", ""]]) {
     const [program, args] = commands(system, new Set()).editor("/a b/$(x).md");
     assert.equal(program, "sh");
     assert.ok(!args[1].includes("$(x)"));
-    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", opener]);
+    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", fallback]);
   }
+});
+
+test("editor on Windows with neither set: Notepad by its full path, never the default app", () => {
+  const script = commands("windows", new Set()).editor("C:/a.bat")[1].at(-1);
+  assert.ok(!script.includes("Invoke-Item"));
+  assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
 });

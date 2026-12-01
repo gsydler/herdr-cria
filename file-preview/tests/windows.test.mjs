@@ -171,13 +171,19 @@ test("a failed PowerShell command reports one line, not its whole error record",
 });
 
 test("editor off Windows: one process with the file as a value, since the menu's copy dies with its popup", () => {
-  for (const [system, opener] of [["macos", "open"], ["linux", "xdg-open"]]) {
+  for (const [system, fallback] of [["macos", "open -t"], ["linux", ""]]) {
     const [program, args] = commands(system, new Set()).editor("/a b/$(x).md");
     assert.equal(program, "sh");
     assert.equal(args[0], "-c");
     assert.ok(!args[1].includes("$(x)"));
-    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", opener]);
+    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", fallback]);
   }
+});
+
+test("editor on Windows with neither set: Notepad by its full path, never the default app", () => {
+  const script = commands("windows", new Set()).editor("C:/a.bat")[1].at(-1);
+  assert.ok(!script.includes("Invoke-Item"));
+  assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
 });
 
 test("editor: one process that loads the profile, since the menu's copy dies with its popup", () => {

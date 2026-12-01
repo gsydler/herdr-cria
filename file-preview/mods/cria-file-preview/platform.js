@@ -23,17 +23,18 @@ const withProfile = shell();
 
 export const win = (path) => native(path, "windows");
 
-// $VISUAL or $EDITOR without its wait flag, else the default app. The program may be
-// quoted, or be a whole path with spaces and no quotes at all. Runs with the person's
-// profile, Windows' counterpart of the login shell, and in one process: the menu's popup
-// closes on the click, its copy's tasks stop within 250 ms, and only an exec already
-// started goes on, so nothing can wait for a first program.
+// $VISUAL or $EDITOR without its wait flag, else Notepad, by its full path: the default app
+// would run a .bat or .js instead of opening it. The program may be quoted, or be a whole
+// path with spaces and no quotes at all. Runs with the person's profile, Windows'
+// counterpart of the login shell, and in one process: the menu's popup closes on the
+// click, its copy's tasks stop within 250 ms, and only an exec already started goes on,
+// so nothing can wait for a first program.
 const EDITOR = String.raw`
 $file = $args[0]
 $editor = if ($env:VISUAL) { $env:VISUAL } else { $env:EDITOR }
 $quote = [string][char]34
 $text = ([string]$editor -replace '(^|\s)(--wait|-w)(?=\s|$)', '').Trim()
-if (-not $text) { Invoke-Item -LiteralPath $file; return }
+if (-not $text) { $text = $quote + [Environment]::SystemDirectory + '\notepad.exe' + $quote }
 if ($text.StartsWith($quote)) {
   $end = $text.IndexOf($quote, 1)
   $program = $text.Substring(1, $end - 1)
@@ -55,8 +56,9 @@ const WINDOWS = {
 /** The commands for `system`. `tools`: the optional programs found on this computer (`xdg-open`). */
 export function commands(system, tools) {
   if (system === "windows") return WINDOWS;
-  if (system === "macos") return { editor: (p) => editorCommand(p, "open"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]] };
-  if (system === "linux") return { editor: (p) => editorCommand(p, "xdg-open"),
+  if (system === "macos") return { editor: (p) => editorCommand(p, "open -t"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]] };
+  // Linux has no command that opens any file as text, only xdg-open's default app.
+  if (system === "linux") return { editor: (p) => editorCommand(p, ""),
     ...(tools.has("xdg-open") ? { open: (p) => ["xdg-open", [p]], reveal: (p) => ["xdg-open", [dirname(p)]] } : {}) };
   return {};
 }
