@@ -51,6 +51,14 @@ test("Paste and Duplicate refuse a name taken; Delete removes a link alone; a ca
   assert.match(W.rename("C:/a", "C:/A", true)[1].at(-1), /NewGuid/);
 });
 
+test("Delete, Trash, Move and Rename refuse first a name Windows would trim to its sibling's", () => {
+  for (const name of ["remove", "trash", "move", "rename"]) {
+    const script = W[name]("C:/a.", "C:/b", false)[1].at(-1), at = script.indexOf("-match '[. ]$'");
+    assert.ok(at >= 0, name);
+    assert.ok(at < script.search(/Remove-Item|Move-Item|DeleteDirectory|\$item =/), name);
+  }
+});
+
 test("Unix commands pass paths as arguments, never inside the script", () => {
   for (const system of ["macos", "linux", "remote"]) {
     const [program, args] = commands(system, new Set()).copy("/a/$(x).txt", "/b/y.txt");

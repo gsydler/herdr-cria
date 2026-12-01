@@ -172,6 +172,21 @@ test("delete: a junction goes, the folder it points to stays whole", windows, ()
   assert.equal(readFileSync(join(dir, "data", "keep.txt"), "utf8"), "kept");
 });
 
+test("a name ending in a dot or space is refused on Windows, which would act on its sibling", windows, () => {
+  const dir = scratch();
+  mkdirSync(join(dir, "config"));
+  writeFileSync(join(dir, "config", "keep.txt"), "kept");
+  for (const name of ["config.", "config "]) {
+    for (const [action, command] of [["remove", C.remove(at(dir, name))], ["trash", C.trash(at(dir, name))],
+      ["move", C.move(at(dir, name), at(dir, "elsewhere"))], ["rename", C.rename(at(dir, name), at(dir, "renamed"), false)]]) {
+      const r = run(command);
+      assert.notEqual(r.status, 0, `${action} ${JSON.stringify(name)}`);
+      assert.match(r.stderr, /ends in a dot or a space/, action);
+    }
+  }
+  assert.equal(readFileSync(join(dir, "config", "keep.txt"), "utf8"), "kept");
+});
+
 test("PowerShell gets a value whole, however hostile", windows, () => {
   const dir = scratch(), name = "it's '; Remove-Item x; ' $(y) `n.txt";
   assert.equal(run(C.newFile(at(dir, name))).status, 0);

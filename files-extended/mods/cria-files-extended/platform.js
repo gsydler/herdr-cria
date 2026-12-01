@@ -66,6 +66,11 @@ const UNIX = {
 // Move-Item and Copy-Item, likewise.
 const TAKEN = "if (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') }; ";
 
+// Windows drops a dot or space that ends a path's last name, so "foo." reaches the
+// sibling "foo": deleting, trashing, moving or renaming it would change that item
+// instead. Linux and \\wsl$ can make such names; they are refused.
+const OTHER = "if ($args[0] -match '[. ]$') { throw ('Windows would act on another item than ' + (Split-Path -Leaf $args[0]) + ': the name ends in a dot or a space') }; ";
+
 // Windows PowerShell's Remove-Item -Recurse goes into a link to a folder (a junction or a
 // symbolic link) and deletes what it points to. A link is deleted alone, and the links
 // inside a folder are deleted before the folder, without going into them.
@@ -78,11 +83,11 @@ const WINDOWS = {
   newFile: (path) => ps("[IO.File]::Open($args[0], 'CreateNew').Close()", path),
   newFolder: (path) => ps("if (Test-Path -LiteralPath $args[0]) { throw ($args[0] + ' already exists') }; [void][IO.Directory]::CreateDirectory($args[0])", path),
   // Move-Item refuses a folder rename that only changes case, so that goes through a temporary name.
-  rename: (from, to, caseOnly) => powershell("if ($args[2]) { $t = $args[1] + '.' + [guid]::NewGuid(); Move-Item -LiteralPath $args[0] -Destination $t; Move-Item -LiteralPath $t -Destination $args[1] } elseif (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') } else { Move-Item -LiteralPath $args[0] -Destination $args[1] }", win(from), win(to), caseOnly ? "1" : ""),
-  move: (from, to) => ps(`${TAKEN}Move-Item -LiteralPath $args[0] -Destination $args[1]`, from, to),
+  rename: (from, to, caseOnly) => powershell(OTHER + "if ($args[2]) { $t = $args[1] + '.' + [guid]::NewGuid(); Move-Item -LiteralPath $args[0] -Destination $t; Move-Item -LiteralPath $t -Destination $args[1] } elseif (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') } else { Move-Item -LiteralPath $args[0] -Destination $args[1] }", win(from), win(to), caseOnly ? "1" : ""),
+  move: (from, to) => ps(`${OTHER}${TAKEN}Move-Item -LiteralPath $args[0] -Destination $args[1]`, from, to),
   copy: (from, to) => ps(`${TAKEN}Copy-Item -LiteralPath $args[0] -Destination $args[1] -Recurse`, from, to),
-  remove: (path) => ps(REMOVE, path),
-  trash: (path) => ps("Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; if (Test-Path -LiteralPath $args[0] -PathType Container) { $fs::DeleteDirectory($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') }", path),
+  remove: (path) => ps(OTHER + REMOVE, path),
+  trash: (path) => ps(OTHER + "Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; if (Test-Path -LiteralPath $args[0] -PathType Container) { $fs::DeleteDirectory($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') }", path),
   open: (path) => ps("Invoke-Item -LiteralPath $args[0]", path),
   reveal: (path) => ps("Start-Process explorer.exe -ArgumentList ('/select,' + [char]34 + $args[0] + [char]34)", path),
   editor: (path) => withProfile(EDITOR, win(path)),
