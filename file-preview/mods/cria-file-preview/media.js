@@ -1,10 +1,10 @@
-// Pictures for image(), which reads only from the Herdr home: a local file is
-// copied into data/cria-file-preview/, named by its path and modification time; a
-// web image, once the person asked, is downloaded there (https only, 5 MB,
-// 10 s, image types only). Each is measured: sips on macOS, `file` on Linux, WPF on
+// Pictures for image(), which reads only from the Herdr home: a local picture file is
+// copied into data/cria-file-preview/, named by its path and modification time; a web
+// image, once the person asked, is downloaded there (https only, 5 MB, 10 s, image
+// types only). Each is measured: sips on macOS, `file` on Linux, WPF on
 // Windows, the SVG's own width/height or viewBox.
 import { exec, appHome, window } from "herdr";
-import { extension } from "./kinds.js";
+import { extension, viewerFor } from "./kinds.js";
 import { svgSize } from "./svg-size.js";
 import { imageExtension } from "./mime.js";
 import { programs, pictureSize } from "./programs.js";
@@ -33,11 +33,17 @@ async function picture(name) {
   return { path: `data/cria-file-preview/${name}`, ...size };
 }
 
+// A document's images stage when it opens, with no click, so a document must not be able
+// to fill the disk: picture types only, each up to STAGE_BYTES, at most STAGE_COUNT of them.
+export const STAGE_BYTES = 10 * 1024 * 1024, STAGE_COUNT = 50;
+
 /** Resolves { path (for image()), width, height } for a local picture. */
 export async function stageImage(file) {
-  const r = await exec(...here().stage(file, DIR(), key(file), extension(file)));
+  if (viewerFor(file) !== "image") throw new Error("Not a picture file");
+  const r = await exec(...here().stage(file, DIR(), key(file), extension(file), STAGE_BYTES));
   if (r.code !== 0) throw new Error(r.stderr.trim() || "Cannot read this image");
-  return picture(r.stdout.trim());
+  const name = r.stdout.trim();
+  return picture(name).catch(async (e) => { await exec(...here().remove(`${DIR()}/${name}`)); throw e; });
 }
 
 /** The same for a web image: downloaded, then kept only when it is an image. */

@@ -32,8 +32,12 @@ export function resolveLink(from, href) {
   if (fileUrl && !path.startsWith("/") && !DRIVE.test(path)) path = `//${path}`; // file://host/…
   if (windows) path = path.replaceAll("\\", "/");
   const file = normalize(absolute(from, path));
-  // Images load on open, and Windows answers a share with the person's credentials.
-  const host = (full) => full.match(/^\/\/([^/]*)/)?.[1].toLowerCase();
-  if (file.startsWith("//") && host(file) !== host(normalize(from))) return { error: "Can't open links to another computer" };
+  // Images load on open, and Windows answers a share with the person's credentials. macOS
+  // and Linux reach the host behind /net/<host> (and macOS /Network/Servers/<host>) when
+  // the automounter is on.
+  const mount = windows ? null : /^\/(?:net|Network\/Servers)\/([^/]+)/;
+  const host = (full) => (full.match(/^\/\/([^/]*)/) ?? (mount && full.match(mount)))?.[1].toLowerCase();
+  const remote = (full) => full.startsWith("//") || Boolean(mount?.test(full));
+  if (remote(file) && host(file) !== host(normalize(from))) return { error: "Can't open links to another computer" };
   return anchor ? { file, anchor } : { file };
 }

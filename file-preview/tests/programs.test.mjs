@@ -15,6 +15,7 @@ import { terminalEditor } from "../mods/cria-file-preview/editor-command.js";
 const SAMPLES = fileURLToPath(new URL("../samples/", import.meta.url));
 const PLATFORM = { darwin: "macos", win32: "windows" }[process.platform] ?? process.platform; // as Herdr's window().platform
 const P = programs(PLATFORM), windows = { skip: PLATFORM !== "windows" };
+const MAX = 10 * 1024 * 1024; // the most bytes stage copies, as media.js passes it
 const has = (program) => PLATFORM === "windows" || spawnSync("sh", ["-c", `command -v ${program}`]).status === 0;
 const run = ([program, args], options) => spawnSync(program, args, { encoding: "utf8", ...options });
 
@@ -51,22 +52,33 @@ test("pdfPages: a path outside the cache folder is refused", () => {
 
 test("stage: copies once, named by key and modification time", () => {
   const dir = mkdtempSync(join(tmpdir(), "cria-stage-"));
-  const first = run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png"));
+  const first = run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png", MAX));
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout.trim(), /^k-\d+\.png$/);
   assert.ok(existsSync(join(dir, first.stdout.trim())));
-  assert.equal(run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png")).stdout, first.stdout);
+  assert.equal(run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png", MAX)).stdout, first.stdout);
 
-  const gone = run(P.stage(join(SAMPLES, "img/missing.png"), dir, "k", "png"));
+  const gone = run(P.stage(join(SAMPLES, "img/missing.png"), dir, "k", "png", MAX));
   assert.equal(gone.status, 1);
   assert.equal(gone.stderr.trim(), "This file is no longer available");
+});
+
+test("stage: refuses a file over the cap, and leaves nothing behind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cria-stage-")), big = join(dir, "big.png"), cache = join(dir, "cache");
+  writeFileSync(big, Buffer.alloc(2 * 1048576 + 1));
+  const r = run(P.stage(big, cache, "k", "png", 2 * 1048576));
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.trim(), "This image is over 2 MB");
+  assert.deepEqual(readdirSync(cache), []);
+  writeFileSync(big, Buffer.alloc(2 * 1048576));
+  assert.equal(run(P.stage(big, cache, "k", "png", 2 * 1048576)).status, 0, "exactly the cap stages");
 });
 
 test("stage: a copy counts as new, however old the file", () => {
   const dir = mkdtempSync(join(tmpdir(), "cria-stage-")), old = join(dir, "old.png");
   writeFileSync(old, "x");
   utimesSync(old, new Date("2020-01-01"), new Date("2020-01-01"));
-  const name = run(P.stage(old, join(dir, "cache"), "k", "png")).stdout.trim();
+  const name = run(P.stage(old, join(dir, "cache"), "k", "png", MAX)).stdout.trim();
   assert.ok(Date.now() - statSync(join(dir, "cache", name)).mtimeMs < 60000);
 });
 
@@ -75,7 +87,7 @@ test("stage: a read-only or hidden file stages, and its copy is neither", window
   writeFileSync(source, "x");
   chmodSync(source, 0o444);
   spawnSync("attrib", ["+h", source]);
-  const r = run(P.stage(source, join(dir, "cache"), "k", "png"));
+  const r = run(P.stage(source, join(dir, "cache"), "k", "png", MAX));
   assert.equal(r.status, 0, r.stderr);
   const copy = join(dir, "cache", r.stdout.trim()), mode = spawnSync("attrib", [copy], { encoding: "utf8" }).stdout;
   assert.doesNotMatch(mode.slice(0, 12), /[RH]/);

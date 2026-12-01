@@ -11,11 +11,20 @@ import { GONE } from "./text-file.js";
 const MTIME = String.raw`$(stat -c %Y "$src" 2>/dev/null || stat -f %m "$src")`;
 
 // sh: copies `src` into `dir` as <key>-<mtime>.<ext> unless there already; prints the name.
+// Refuses a file over `max` bytes. It reads one byte past it rather than trusting the
+// size: a file like /proc/self/pagemap says 0 and reads on for gigabytes.
 const STAGE = String.raw`
-src=$1 dir=$2 key=$3 ext=$4
+src=$1 dir=$2 key=$3 ext=$4 max=$5
 [ -f "$src" ] || { echo "${GONE}" >&2; exit 1; }
 name="$key-${MTIME}.$ext"
-mkdir -p "$dir" && { [ -f "$dir/$name" ] || cp "$src" "$dir/$name"; } || exit 1
+mkdir -p "$dir" || exit 1
+if [ ! -f "$dir/$name" ]; then
+  tmp="$dir/$name.$$.tmp"
+  head -c $((max + 1)) "$src" > "$tmp" || { rm -f "$tmp"; exit 1; }
+  size=$(wc -c < "$tmp")
+  [ $size -le "$max" ] || { rm -f "$tmp"; echo "This image is over $((max / 1048576)) MB" >&2; exit 1; }
+  mv -f "$tmp" "$dir/$name" || exit 1
+fi
 echo "$name"`;
 
 // sh: downloads `url` to <dir>/<key>.download (https only, 10 s, 5 MB); prints its MIME type.
@@ -36,8 +45,9 @@ const PLACE = String.raw`try { [IO.File]::Move($tmp, $out) } catch { if (-not [I
 // The bytes alone: [IO.File]::Copy keeps the source's date, read-only and hidden
 // attributes, and the prune goes by age.
 const STAGE_WINDOWS = String.raw`
-$src, $dir, $key, $ext = $args
+$src, $dir, $key, $ext, $max = $args
 if (-not [IO.File]::Exists($src)) { throw '${GONE}' }
+if (([IO.FileInfo]$src).Length -gt [long]$max) { throw ('This image is over ' + [long]$max / 1048576 + ' MB') }
 $name = $key + '-' + ${STAMP} + '.' + $ext
 [void][IO.Directory]::CreateDirectory($dir)
 $out = $dir + '\' + $name
@@ -214,7 +224,7 @@ const failed = (message) => { throw new Error(message.trim() || "Cannot render t
 
 // Each command is [program, args]. `remote` is a file on another machine, always sh.
 const POSIX = {
-  stage: (src, dir, key, ext) => ["sh", ["-c", STAGE, "stage", src, dir, key, ext]],
+  stage: (src, dir, key, ext, max) => ["sh", ["-c", STAGE, "stage", src, dir, key, ext, String(max)]],
   fetch: (url, dir, key) => ["sh", ["-c", FETCH, "fetch", url, dir, key]],
   mime: (file) => ["file", ["-b", "--mime-type", file]],
   size: (file) => ["file", ["-b", file]],
@@ -234,7 +244,7 @@ const MACOS = { ...POSIX,
 };
 
 const WINDOWS = {
-  stage: (src, dir, key, ext) => powershell(STAGE_WINDOWS, win(src), win(dir), key, ext),
+  stage: (src, dir, key, ext, max) => powershell(STAGE_WINDOWS, win(src), win(dir), key, ext, String(max)),
   fetch: (url, dir, key) => powershell(FETCH_WINDOWS, url, win(dir), key),
   mime: (file) => powershell(`$tmp = $args[0]\n${SNIFF}`, win(file)),
   size: (file) => powershell(SIZE_WINDOWS, win(file)),

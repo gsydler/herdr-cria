@@ -14,7 +14,7 @@ import { resolveLink } from "../links.js";
 import { readText, codeState, codeView } from "./text.js";
 import { rawToggle, iconButton, wrapButton } from "./controls.js";
 import { splitBlocks, imageNote } from "../markdown-blocks.js";
-import { stageImage, fetchImage } from "../media.js";
+import { stageImage, fetchImage, STAGE_COUNT } from "../media.js";
 
 let views = 0;
 
@@ -51,10 +51,12 @@ export default {
   id: "markdown",
   async load(file, env, previous) {
     const text = await readText(file, env.on), blocks = splitBlocks(text);
+    let staged = 0;
     for (const block of blocks) {
       if (!block.image) continue;
       const to = resolveLink(file, block.image.src);
       if (to.url) block.image.url = to.url;
+      else if (to.file && !env.on && ++staged > STAGE_COUNT) block.image.failed = `over ${STAGE_COUNT} images in this document`;
       else if (to.file && !env.on) block.image.picture = await stageImage(to.file).catch((e) => { block.image.failed = String(e?.message ?? e); return null; });
       else if (to.error) block.image.failed = to.error;
     }

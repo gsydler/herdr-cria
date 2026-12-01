@@ -7,6 +7,8 @@ import { resolveLink } from "../mods/cria-file-preview/links.js";
 import { commands } from "../mods/cria-file-preview/platform.js";
 import { programs } from "../mods/cria-file-preview/programs.js";
 
+const MAX = 10 * 1024 * 1024; // the most bytes stage copies
+
 test("normalize: a drive or share keeps its root, in any slash form", () => {
   assert.equal(normalize("C:\\a\\.\\b\\..\\c.md"), "C:/a/c.md");
   assert.equal(normalize("C:/a/b.md"), "C:/a/b.md");
@@ -84,6 +86,16 @@ test("resolveLink: never reaches another computer, where Windows would send the 
   }
 });
 
+test("resolveLink: an automounted host on macOS and Linux is another computer, a document on it keeps its links there", () => {
+  const refused = { error: "Can't open links to another computer" };
+  for (const link of ["/net/evil/x.png", "../../../../net/evil/x.png", "file:///net/evil/x.png", "/Network/Servers/evil/x.png"]) {
+    assert.deepEqual(resolveLink("/r/a.md", link), refused, link);
+  }
+  assert.deepEqual(resolveLink("/net/srv/a.md", "b.png"), { file: "/net/srv/b.png" });
+  assert.deepEqual(resolveLink("/net/srv/a.md", "/net/evil/x.png"), refused);
+  assert.deepEqual(resolveLink("/r/a.md", "/network/x.png"), { file: "/network/x.png" }, "only the automount roots");
+});
+
 test("resolveLink: // is only a path on POSIX", () => {
   assert.deepEqual(resolveLink("/r/a.md", "//usr/b.md"), { file: "/usr/b.md" });
   assert.deepEqual(resolveLink("/r/a.md", "/\\x.md"), { file: "/\\x.md" });
@@ -128,7 +140,7 @@ test("changedFile: the file in any slash form, or the folder when the list overf
 
 test("Windows commands use only what Windows ships: Herdr's PATH has no sh, file or rm", () => {
   const p = programs("windows"), menu = commands("windows", new Set());
-  const all = [p.stage("C:/a.png", "C:/d", "k", "png"), p.fetch("https://x/a.png", "C:/d", "k"), p.size("C:/a.png"), p.mime("C:/a.png"),
+  const all = [p.stage("C:/a.png", "C:/d", "k", "png", MAX), p.fetch("https://x/a.png", "C:/d", "k"), p.size("C:/a.png"), p.mime("C:/a.png"),
     p.bytes("C:/a.png"), p.head("C:/a.txt", 5), p.prune("C:/d"), p.move("C:/a", "C:/b"), p.remove("C:/a"), p.pdf("C:/a.pdf", "C:/d", "k", 1, 6, 1600),
     menu.open("C:/a.md"), menu.reveal("C:/a.md"), menu.editor("C:/a.md")];
   for (const [program, args] of all) {
@@ -139,7 +151,7 @@ test("Windows commands use only what Windows ships: Herdr's PATH has no sh, file
 
 test("other systems keep their commands", () => {
   const linux = programs("linux"), mac = programs("macos");
-  assert.equal(linux.stage("/a.png", "/d", "k", "png")[0], "sh");
+  assert.equal(linux.stage("/a.png", "/d", "k", "png", MAX)[0], "sh");
   assert.equal(mac.fetch("https://x/a.png", "/d", "k")[0], "sh");
   assert.equal(programs("remote").bytes("/a.png")[0], "sh");
   assert.equal(programs("remote").head("/a.txt", 5)[0], "sh");
