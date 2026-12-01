@@ -15,7 +15,8 @@ import { baseName, caseBlind, parentOf, relativeTo } from "./paths.js";
 import { recordPreviews } from "./previews.js";
 import { iconFor } from "./icons.js";
 import { systemOf, commands, labels, toolProbe, toolsFrom, win } from "./platform.js";
-import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, REPO, parseRepo, TRUSTED, repoKey, isTrusted, repoLabel, statusArgs, gitMarks } from "./listing.js";
+import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, TRUSTED, repoKey, isTrusted, repoLabel, statusArgs, gitMarks } from "./listing.js";
+import { repoCommand, parseRepo } from "./git-repo.js";
 
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 // exec's longest wait: a big copy or delete takes longer than its default 30 seconds.
@@ -123,7 +124,7 @@ export default class Files extends View {
             this.forget(path);
           }
         }
-        const found = await exec("git", REPO, { cwd, on }).catch(() => null);
+        const found = await exec(...repoCommand(this.system(), cwd), { cwd, on }).catch(() => null);
         const repo = found?.code === 0 ? parseRepo(found.stdout) : null, key = repo && repoKey(on, repo);
         const trusted = Boolean(key) && isTrusted(shared(TRUSTED), key);
         let marks = {};

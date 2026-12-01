@@ -36,16 +36,6 @@ export function parseListing(stdout, system) {
 
 export const byKind = (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name);
 
-// Finds the repository around a folder without running anything its settings name: unlike
-// status, rev-parse reads no index, so no filter, fsmonitor or fetch runs.
-export const REPO = ["rev-parse", "--absolute-git-dir", "--show-toplevel"];
-
-/** REPO's output as { gitDir, top }, or null for anything but those two lines. */
-export function parseRepo(stdout) {
-  const lines = stdout.replace(/\n$/, "").split("\n");
-  return lines.length === 2 && lines.every(Boolean) ? { gitDir: lines[0], top: lines[1] } : null;
-}
-
 // git status runs programs a repository's own settings name (filters, Git LFS extensions,
 // a promisor remote's fetch), and a downloaded folder can bring its own .git. So status
 // runs only in repositories the person trusted, listed under this shared key.

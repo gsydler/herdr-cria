@@ -9,7 +9,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commands } from "../mods/cria-files-extended/platform.js";
-import { listCommand, parseListing, PER_FOLDER, REPO, parseRepo, statusArgs, gitMarks } from "../mods/cria-files-extended/listing.js";
+import { listCommand, parseListing, PER_FOLDER, statusArgs, gitMarks } from "../mods/cria-files-extended/listing.js";
+import { REPO, parseRepo, repoCommand } from "../mods/cria-files-extended/git-repo.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
 
 const PLATFORM = { darwin: "macos", win32: "windows" }[process.platform] ?? process.platform; // as Herdr's window().platform
@@ -319,4 +320,17 @@ test("git marks: status in a trusted repository leaves a submodule's own setting
   assert.ok(!existsSync(marker), "status ran the submodule's filter");
   git(top, "status", "--porcelain");
   assert.ok(existsSync(marker), "plain git status should run it: the submodule isn't armed");
+});
+
+test("git repository on Windows: a .git file or settings naming a share stop git before it runs", windows, () => {
+  const dir = scratch(), deep = join(dir, "x", "deep"), settings = join(dir, "y");
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(dir, "x", ".git"), "gitdir: //evil/s/x\n");
+  mkdirSync(join(settings, ".git"), { recursive: true });
+  writeFileSync(join(settings, ".git", "config"), "[include]\n\tpath = //evil/s/c\n");
+  for (const folder of [deep, settings]) {
+    const r = run(repoCommand("windows", folder));
+    assert.notEqual(r.status, 0, folder);
+    assert.match(r.stderr, /another computer/, folder);
+  }
 });

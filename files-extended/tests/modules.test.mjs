@@ -8,7 +8,8 @@ import { recordPreviews } from "../mods/cria-files-extended/previews.js";
 import { iconFor } from "../mods/cria-files-extended/icons.js";
 import { existsSync } from "node:fs";
 import { systemOf, commands, labels, toolProbe, toolsFrom } from "../mods/cria-files-extended/platform.js";
-import { parseListing, byKind, gitMarks, parseRepo, repoKey, isTrusted, repoLabel, statusArgs } from "../mods/cria-files-extended/listing.js";
+import { parseListing, byKind, gitMarks, repoKey, isTrusted, repoLabel, statusArgs } from "../mods/cria-files-extended/listing.js";
+import { parseRepo, repoCommand, REPO } from "../mods/cria-files-extended/git-repo.js";
 import { openCommand, shownIn, previewId } from "../mods/cria-files-extended/open-file.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
 
@@ -236,6 +237,9 @@ test("a repository: two lines or none, trusted by machine, git data and checkout
   assert.deepEqual(parseRepo("/r/.git\n/r\n"), r);
   assert.equal(parseRepo("/r/.git\n"), null);
   assert.equal(parseRepo("/a\nb\n/c\n"), null, "a path with a newline");
+  assert.deepEqual(parseRepo("C:/r/.git\r\nC:/r\r\n"), { gitDir: "C:/r/.git", top: "C:/r" }, "PowerShell ends lines with CRLF");
+  assert.deepEqual(repoCommand("macos", "/a b"), ["git", ["-C", "/a b", ...REPO]]);
+  assert.equal(repoCommand("windows", "C:/a")[0], "powershell");
   assert.ok(isTrusted([repoKey(null, r)], repoKey(undefined, r)));
   assert.ok(!isTrusted([repoKey("host", r)], repoKey(null, r)), "the same path on another machine");
   assert.ok(!isTrusted([repoKey(null, r)], repoKey(null, { gitDir: "/x/.git", top: "/r" })), "a .git file pointing at other git data");

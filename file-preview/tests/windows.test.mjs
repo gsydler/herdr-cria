@@ -6,6 +6,7 @@ import { normalize, dirname, localPath, samePath, relativePath, native, changedF
 import { resolveLink } from "../mods/cria-file-preview/links.js";
 import { commands } from "../mods/cria-file-preview/platform.js";
 import { programs } from "../mods/cria-file-preview/programs.js";
+import { repoCommand } from "../mods/cria-file-preview/git-repo.js";
 
 const MAX = 10 * 1024 * 1024; // the most bytes stage copies
 
@@ -142,7 +143,7 @@ test("Windows commands use only what Windows ships: Herdr's PATH has no sh, file
   const p = programs("windows"), menu = commands("windows", new Set());
   const all = [p.stage("C:/a.png", "C:/d", "k", "png", MAX), p.fetch("https://x/a.png", "C:/d", "k"), p.size("C:/a.png"), p.mime("C:/a.png"),
     p.bytes("C:/a.png"), p.head("C:/a.txt", 5), p.prune("C:/d"), p.move("C:/a", "C:/b"), p.remove("C:/a"), p.pdf("C:/a.pdf", "C:/d", "k", 1, 6, 1600),
-    menu.open("C:/a.md"), menu.reveal("C:/a.md"), menu.editor("C:/a.md")];
+    menu.open("C:/a.md"), menu.reveal("C:/a.md"), menu.editor("C:/a.md"), repoCommand("windows", "C:/a")];
   for (const [program, args] of all) {
     assert.equal(program, "powershell");
     assert.ok(!args.at(-1).includes('"'), "Windows PowerShell 5 mangles double quotes on its command line");

@@ -4,9 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commands } from "../mods/cria-files-extended/platform.js";
 import { listCommand } from "../mods/cria-files-extended/listing.js";
+import { repoCommand } from "../mods/cria-files-extended/git-repo.js";
 
 const W = commands("windows", new Set());
-const all = () => [listCommand("C:/a", "windows"), ...Object.values(W).map((make) => make("C:/a", "C:/b", true))];
+const all = () => [listCommand("C:/a", "windows"), repoCommand("windows", "C:/a"), ...Object.values(W).map((make) => make("C:/a", "C:/b", true))];
 
 test("Windows commands use only PowerShell: Herdr's PATH there has no sh, mv or rm", () => {
   for (const [program, args] of all()) {

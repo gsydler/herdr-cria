@@ -7,6 +7,7 @@ import { props, theme, openOverlay, closeOverlay, notify, exec, home, window } f
 import { openInEditor } from "./editor.js";
 import { dirname, native, relativePath } from "./paths.js";
 import { systemOf, commands, revealLabel } from "./platform.js";
+import { repoCommand, parseRepo } from "./git-repo.js";
 
 const ROW = 30;
 
@@ -21,8 +22,9 @@ export class FileMenu {
     this.tools = new Set();
     this.relative = relativePath(file, null, home());
     cx.spawn(async (cx) => {
-      const r = await exec("git", ["-C", dirname(file), "rev-parse", "--show-toplevel"], { on }).catch(() => null);
-      if (r?.code === 0) { this.relative = relativePath(file, r.stdout.trim(), home()); cx.notify(); }
+      const r = await exec(...repoCommand(this.system, dirname(file)), { on }).catch(() => null);
+      const repo = r?.code === 0 ? parseRepo(r.stdout) : null;
+      if (repo) { this.relative = relativePath(file, repo.top, home()); cx.notify(); }
     });
     // Linux opens and reveals through xdg-open, when it is there.
     if (this.system === "linux") cx.spawn(async (cx) => {
