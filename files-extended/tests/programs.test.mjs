@@ -5,11 +5,11 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commands } from "../mods/cria-files-extended/platform.js";
-import { listCommand, parseListing, PER_FOLDER } from "../mods/cria-files-extended/listing.js";
+import { listCommand, parseListing, PER_FOLDER, REPO, parseRepo, statusArgs, gitMarks } from "../mods/cria-files-extended/listing.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
 
 const PLATFORM = { darwin: "macos", win32: "windows" }[process.platform] ?? process.platform; // as Herdr's window().platform
@@ -264,4 +264,51 @@ test("editor: a profile's greeting on stdout doesn't become part of $EDITOR", po
   const r = editorRun("/a.md", { HOME: home });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
+});
+
+// git with none of the person's settings, and a name for commits.
+const hasGit = spawnSync("git", ["--version"]).status === 0;
+const gitOnly = { skip: (PLATFORM === "windows" || !hasGit) && "needs git, and sh for the filter" };
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+const git = (cwd, ...args) => run(["git", args], { cwd, env: GIT_ENV });
+const gitOk = (cwd, ...args) => { const r = git(cwd, ...args); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+
+// A repository whose own settings run a program on a tracked file whose timestamp moved,
+// as a downloaded folder with its own .git can: `marker` appears when the program runs.
+function armed(dir, marker) {
+  mkdirSync(dir);
+  gitOk(dir, "init", "-q");
+  writeFileSync(join(dir, "a.txt"), "a\n");
+  gitOk(dir, "add", "a.txt");
+  gitOk(dir, "commit", "-qm", "a");
+  gitOk(dir, "config", "filter.x.clean", `touch '${marker}'; cat`);
+  writeFileSync(join(dir, ".git", "info", "attributes"), "* filter=x\n");
+  utimesSync(join(dir, "a.txt"), new Date(2000, 0, 1), new Date(2000, 0, 1));
+}
+
+test("git marks: finding the repository runs none of the programs its settings name", gitOnly, () => {
+  const top = join(scratch(), "repo"), marker = join(scratch(), "ran");
+  armed(top, marker);
+  const found = git(join(top), ...REPO);
+  assert.equal(found.status, 0, found.stderr);
+  assert.deepEqual(parseRepo(found.stdout), { gitDir: `${realpathSync(top)}/.git`, top: realpathSync(top) });
+  assert.ok(!existsSync(marker), "rev-parse ran the filter");
+  git(top, "status", "--porcelain");
+  assert.ok(existsSync(marker), "plain git status should run it: the repository isn't armed");
+});
+
+test("git marks: status in a trusted repository leaves a submodule's own settings alone", gitOnly, () => {
+  const top = join(scratch(), "outer"), marker = join(scratch(), "ran");
+  mkdirSync(top);
+  gitOk(top, "init", "-q");
+  armed(join(top, "sub"), marker);
+  gitOk(top, "update-index", "--add", "--cacheinfo", `160000,${gitOk(join(top, "sub"), "rev-parse", "HEAD").trim()},sub`);
+  gitOk(top, "commit", "-qm", "sub");
+  writeFileSync(join(top, "new.txt"), "n\n");
+  const repo = parseRepo(gitOk(top, ...REPO)), status = git(top, ...statusArgs(repo));
+  assert.equal(status.status, 0, status.stderr);
+  assert.deepEqual(gitMarks(status.stdout, repo.top, 100), { [`${repo.top}/new.txt`]: "A" });
+  assert.ok(!existsSync(marker), "status ran the submodule's filter");
+  git(top, "status", "--porcelain");
+  assert.ok(existsSync(marker), "plain git status should run it: the submodule isn't armed");
 });

@@ -8,7 +8,7 @@ A [Herdr](https://herdr.dev) mod: Herdr's Files panel with a right-click menu an
 
 **The tree**
 
-- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on every change on disk.
+- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on every change on disk. Marks show in a repository once you click **Trust** under its tree: `git status` runs programs a repository's own settings name, and a downloaded folder can bring its own.
 - An icon for each kind of file (code, scripts, data, config, text, PDF, tables, images, video, audio, archives, databases, fonts, diffs, keys, lock files), painted with your theme's colors. `"icon_colors": false` makes them all one color.
 - With [cria-file-preview](../file-preview/) installed, a click opens the file there: in a new tab, or a split to the right or below (`"open"`). A file already open is brought forward instead of opened again, and the tree stays on its folder. Without it, Herdr's own preview shows the file in the panel.
 
@@ -47,10 +47,10 @@ The mod adds nothing to your layout (`"place": "none"`). The installing agent of
 
 Herdr asks you to know this before adding a mod:
 
-- **Runs programs:** on macOS and Linux, `sh` to list folders and for New, Rename, Paste, Duplicate and Delete (`mkdir`, `mv`, `cp`, `rm`); `git` for the marks; `open`, or `xdg-open` and `gio` on Linux, for Open, Reveal and the Trash, and macOS 15's `trash`; your login shell (to read `$EDITOR`) and your editor. On Windows, PowerShell does all of it, and loads your PowerShell profile to read `$EDITOR`; Notepad when it's unset. A file's path reaches each program as an argument, never as part of a script.
+- **Runs programs:** on macOS and Linux, `sh` to list folders and for New, Rename, Paste, Duplicate and Delete (`mkdir`, `mv`, `cp`, `rm`); `git` to find the repository, and for the marks in one you trusted; `open`, or `xdg-open` and `gio` on Linux, for Open, Reveal and the Trash, and macOS 15's `trash`; your login shell (to read `$EDITOR`) and your editor. On Windows, PowerShell does all of it, and loads your PowerShell profile to read `$EDITOR`; Notepad when it's unset. A file's path reaches each program as an argument, never as part of a script.
 - **Changes files** only when you pick New, Rename, Paste, Duplicate, Move to Trash or Delete. Delete asks first and deletes for good; Move to Trash can be undone from the Trash. On Windows, a network share mapped to a drive letter may have no Recycle Bin, and Windows then deletes for good.
 - **Reads** the folders it shows, and the file Herdr's preview shows, wherever they are.
-- **Never reaches the network**, and writes nothing of its own.
+- **Never reaches the network**, and writes nothing of its own but the list of repositories you trusted, in Herdr's shared values.
 
 ## Platforms
 

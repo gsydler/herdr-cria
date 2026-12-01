@@ -36,11 +36,37 @@ export function parseListing(stdout, system) {
 
 export const byKind = (a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name);
 
+// Finds the repository around a folder without running anything its settings name: unlike
+// status, rev-parse reads no index, so no filter, fsmonitor or fetch runs.
+export const REPO = ["rev-parse", "--absolute-git-dir", "--show-toplevel"];
+
+/** REPO's output as { gitDir, top }, or null for anything but those two lines. */
+export function parseRepo(stdout) {
+  const lines = stdout.replace(/\n$/, "").split("\n");
+  return lines.length === 2 && lines.every(Boolean) ? { gitDir: lines[0], top: lines[1] } : null;
+}
+
+// git status runs programs a repository's own settings name (filters, Git LFS extensions,
+// a promisor remote's fetch), and a downloaded folder can bring its own .git. So status
+// runs only in repositories the person trusted, listed under this shared key.
+export const TRUSTED = "cria-files-extended.trusted";
+
+/** The key trust is kept under: the machine, the git data and the checkout, all three. */
+export const repoKey = (on, { gitDir, top }) => JSON.stringify([on ?? null, gitDir, top]);
+
+export const isTrusted = (list, key) => Array.isArray(list) && list.includes(key);
+
+/** How the Trust row names a repository: the checkout, and its git data when it lives elsewhere. */
+export const repoLabel = ({ gitDir, top }) => gitDir === `${top}/.git` ? top : `${top} (git data in ${gitDir})`;
+
 // Writes nothing under .git (index lock, fsmonitor cookie): the folder watch would refresh again.
-export const STATUS = ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"];
+// Pinned to the trusted repository, so nothing the folder holds can point status elsewhere,
+// and blind to submodules, whose own settings were never trusted.
+export const statusArgs = ({ gitDir, top }) => [`--git-dir=${gitDir}`, `--work-tree=${top}`, "--no-optional-locks", "-c", "core.fsmonitor=false",
+  "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all"];
 
 /**
- * `git status` (STATUS) as { "<top>/<path>": mark }, for at most `limit` paths. A mark is
+ * `git status` (statusArgs) as { "<top>/<path>": mark }, for at most `limit` paths. A mark is
  * A (added or untracked), U (conflict), D (deleted) or M (anything else changed).
  */
 export function gitMarks(stdout, top, limit) {

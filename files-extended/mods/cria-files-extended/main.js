@@ -15,7 +15,7 @@ import { baseName, caseBlind, parentOf, relativeTo } from "./paths.js";
 import { recordPreviews } from "./previews.js";
 import { iconFor } from "./icons.js";
 import { systemOf, commands, labels, toolProbe, toolsFrom, win } from "./platform.js";
-import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, STATUS, gitMarks } from "./listing.js";
+import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, REPO, parseRepo, TRUSTED, repoKey, isTrusted, repoLabel, statusArgs, gitMarks } from "./listing.js";
 
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 // exec's longest wait: a big copy or delete takes longer than its default 30 seconds.
@@ -101,7 +101,7 @@ export default class Files extends View {
       if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file });
       const saved = this.saved.get(next);
       this.context = { key: next, cwd, on }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
-      this.pending = new Set(); this.marks = {}; this.top = null; this.menu?.form?.input.release(); this.menu = null; this.show(null); this.watched = null; this.error = null; this.limited = false;
+      this.pending = new Set(); this.marks = {}; this.top = null; this.untrusted = null; this.menu?.form?.input.release(); this.menu = null; this.show(null); this.watched = null; this.error = null; this.limited = false;
       this.loading = false; this.again = false; this.expandCapped = false; this.pendingPreviews.clear(); this.unfolds++;
       if (saved?.file) this.show(saved.file, cx);
     }
@@ -123,14 +123,17 @@ export default class Files extends View {
             this.forget(path);
           }
         }
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+        const found = await exec("git", REPO, { cwd, on }).catch(() => null);
+        const repo = found?.code === 0 ? parseRepo(found.stdout) : null, key = repo && repoKey(on, repo);
+        const trusted = Boolean(key) && isTrusted(shared(TRUSTED), key);
         let marks = {};
-        if (top?.code === 0) {
-          const status = await exec("git", STATUS, { cwd, on }).catch(() => null);
-          if (status?.code === 0) marks = gitMarks(status.stdout, top.stdout.trim(), TOTAL);
+        if (trusted) {
+          const status = await exec("git", statusArgs(repo), { cwd, on }).catch(() => null);
+          if (status?.code === 0) marks = gitMarks(status.stdout, repo.top, TOTAL);
         }
         if (!this.current(context)) return;
-        this.marks = marks; this.top = top?.code === 0 ? top.stdout.trim() : null; this.error = null; this.watch(cwd, cx);
+        this.marks = marks; this.top = repo?.top ?? null; this.untrusted = repo && !trusted ? { key, label: repoLabel(repo) } : null;
+        this.error = null; this.watch(cwd, cx);
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) {
@@ -140,6 +143,15 @@ export default class Files extends View {
         cx.notify();
       }
     });
+  }
+
+  // Trusts the repository the note named, not whatever the folder holds by now.
+  trust(cx) {
+    const key = this.untrusted?.key, list = shared(TRUSTED);
+    if (!key) return;
+    setShared(TRUSTED, [...(Array.isArray(list) ? list : []), key]);
+    this.untrusted = null;
+    this.refresh(cx);
   }
 
   toggle(path, cx) {
@@ -495,7 +507,11 @@ export default class Files extends View {
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
-        .when(this.expandCapped, el => el.child(div().p(8).text_size(11).text_color(t.dim).child(`Expand all stopped at ${EXPAND_LIMIT} folders`)))))
+        .when(this.expandCapped, el => el.child(div().p(8).text_size(11).text_color(t.dim).child(`Expand all stopped at ${EXPAND_LIMIT} folders`)))
+        .when(Boolean(this.untrusted), el => el.child(v_flex().p(8).gap(4).text_size(11.5)
+          .child(div().text_color(t.dim).child("Git marks are off until you trust this repository: git status runs programs its settings name."))
+          .child(div().id("files-trust").px(6).py(3).rounded(6).cursor_pointer().text_color(t.foreground).hover(s => s.bg(t.hover)).truncate()
+            .on_click((_e, cx) => this.trust(cx)).child(`Trust ${this.untrusted?.label}`))))))
       .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
       .when(Boolean(menu), el => el.child(Popup.new("files-menu-anchor", div().size(0)).absolute().left(menu.x).top(menu.y).anchor("top_left").content(this.menuView(t))));
   }

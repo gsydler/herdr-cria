@@ -8,7 +8,7 @@ import { recordPreviews } from "../mods/cria-files-extended/previews.js";
 import { iconFor } from "../mods/cria-files-extended/icons.js";
 import { existsSync } from "node:fs";
 import { systemOf, commands, labels, toolProbe, toolsFrom } from "../mods/cria-files-extended/platform.js";
-import { parseListing, byKind, gitMarks } from "../mods/cria-files-extended/listing.js";
+import { parseListing, byKind, gitMarks, parseRepo, repoKey, isTrusted, repoLabel, statusArgs } from "../mods/cria-files-extended/listing.js";
 import { openCommand, shownIn, previewId } from "../mods/cria-files-extended/open-file.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
 
@@ -229,4 +229,26 @@ test("gitMarks: added, conflicted, deleted, else modified, keyed by full path", 
   });
   assert.deepEqual(Object.keys(gitMarks(out, "/r", 2)), ["/r/new.txt", "/r/staged.txt"]);
   assert.deepEqual(gitMarks("", "/r", 100), {});
+});
+
+test("a repository: two lines or none, trusted by machine, git data and checkout together", () => {
+  const r = { gitDir: "/r/.git", top: "/r" };
+  assert.deepEqual(parseRepo("/r/.git\n/r\n"), r);
+  assert.equal(parseRepo("/r/.git\n"), null);
+  assert.equal(parseRepo("/a\nb\n/c\n"), null, "a path with a newline");
+  assert.ok(isTrusted([repoKey(null, r)], repoKey(undefined, r)));
+  assert.ok(!isTrusted([repoKey("host", r)], repoKey(null, r)), "the same path on another machine");
+  assert.ok(!isTrusted([repoKey(null, r)], repoKey(null, { gitDir: "/x/.git", top: "/r" })), "a .git file pointing at other git data");
+  assert.ok(!isTrusted([repoKey(null, r)], repoKey(null, { gitDir: "/r/.git", top: "/elsewhere" })), "core.worktree pointing elsewhere");
+  assert.ok(!isTrusted(repoKey(null, r), repoKey(null, r)), "a string, not a list");
+  assert.ok(!isTrusted(undefined, repoKey(null, r)));
+  assert.equal(repoLabel(r), "/r");
+  assert.equal(repoLabel({ gitDir: "/x/.git", top: "/r" }), "/r (git data in /x/.git)");
+});
+
+test("statusArgs: pinned to the repository, blind to submodules, git's options before status", () => {
+  const args = statusArgs({ gitDir: "/r/.git", top: "/r" });
+  assert.deepEqual(args.slice(0, 2), ["--git-dir=/r/.git", "--work-tree=/r"]);
+  assert.ok(args.indexOf("status") > args.indexOf("core.fsmonitor=false"));
+  assert.ok(args.includes("--ignore-submodules=all"));
 });
