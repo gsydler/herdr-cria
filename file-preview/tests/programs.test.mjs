@@ -260,6 +260,14 @@ for (const [form, value] of [["quoted", (p) => `"${p}" --wait`], ["unquoted", (p
   });
 }
 
+test("editor: a path holding a double quote is refused, never split into the editor's arguments", windows, () => {
+  const { program, out } = fakeEditor();
+  const r = run(commands("windows", new Set()).editor('C:/a" & calc & "b.md'), { env: { ...process.env, VISUAL: program, EDITOR: "" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /double quote/);
+  assert.ok(!existsSync(out));
+});
+
 // A stand-in program that records its arguments. No space in its path: $EDITOR is split into words.
 function fakePosix(name) {
   const dir = mkdtempSync(join(tmpdir(), "cria-editor-")), program = join(dir, name), out = join(dir, "opened.txt");

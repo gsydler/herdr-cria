@@ -72,3 +72,9 @@ test("editor on Windows with neither set: Notepad by its full path, never the de
   assert.ok(!script.includes("Invoke-Item"));
   assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
 });
+
+test("editor on Windows: a path holding a double quote is refused before any program starts", () => {
+  const script = commands("windows", new Set()).editor("C:/a.md")[1].at(-1);
+  const at = script.indexOf("$file.Contains($quote)");
+  assert.ok(at >= 0 && at < script.indexOf("Start-Process"));
+});

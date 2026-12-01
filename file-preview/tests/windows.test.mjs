@@ -198,6 +198,12 @@ test("editor on Windows with neither set: Notepad by its full path, never the de
   assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
 });
 
+test("editor on Windows: a path holding a double quote is refused before any program starts", () => {
+  const script = commands("windows", new Set()).editor("C:/a.md")[1].at(-1);
+  const at = script.indexOf("$file.Contains($quote)");
+  assert.ok(at >= 0 && at < script.indexOf("Start-Process"));
+});
+
 test("editor: one process that loads the profile, since the menu's copy dies with its popup", () => {
   const [, args] = commands("windows", new Set()).editor("C:/a.md");
   assert.ok(!args.includes("-NoProfile"), "PowerShell reads $EDITOR from the profile itself");

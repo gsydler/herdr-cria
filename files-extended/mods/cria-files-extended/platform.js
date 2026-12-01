@@ -26,12 +26,14 @@ const ps = (script, ...paths) => powershell(script, ...paths.map(win));
 
 // $VISUAL or $EDITOR without its wait flag, else Notepad, by its full path: the default app
 // would run a .bat or .js instead of opening it. The program may be quoted, or be a whole
-// path with spaces and no quotes at all. Runs with the person's profile, Windows'
+// path with spaces and no quotes at all. The file goes in wrapped in double quotes, so a
+// path holding one is refused. Runs with the person's profile, Windows'
 // counterpart of the login shell.
 const EDITOR = String.raw`
 $file = $args[0]
 $editor = if ($env:VISUAL) { $env:VISUAL } else { $env:EDITOR }
 $quote = [string][char]34
+if ($file.Contains($quote)) { throw 'No Windows file name holds a double quote' }
 $text = ([string]$editor -replace '(^|\s)(--wait|-w)(?=\s|$)', '').Trim()
 if (-not $text) { $text = $quote + [Environment]::SystemDirectory + '\notepad.exe' + $quote }
 if ($text.StartsWith($quote)) {
