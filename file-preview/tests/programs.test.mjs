@@ -202,6 +202,28 @@ test("PDF pages render, two of them, as PNGs in the cache folder", {
   assert.deepEqual(readdirSync(dir).sort(), out.pages.map((p) => p.path.replace("data/cria-file-preview/", "")).sort());
 });
 
+// A one-page PDF whose page is `width` by `height` points, and holds nothing else.
+function blankPdf(path, width, height) {
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] >>`];
+  let text = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => { const at = text.length; text += `${i + 1} 0 obj\n${object}\nendobj\n`; return at; });
+  const xref = text.length;
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`;
+  writeFileSync(path, `${text}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}
+
+test("PDF with poppler: a narrow, tall page renders no taller than four widths", {
+  skip: PLATFORM !== "linux" ? "poppler renders PDFs on Linux only" : !has("pdftoppm") && "poppler-utils isn't installed",
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), "cria-pdf-")), pdf = join(dir, "tall.pdf");
+  blankPdf(pdf, 10, 1000);
+  const r = run(P.pdf(pdf, join(dir, "cache"), "k", 1, 1, 160));
+  assert.equal(r.status, 0, r.stderr);
+  const [png] = readdirSync(join(dir, "cache"));
+  const { height } = pictureSize(run(P.size(join(dir, "cache", png))).stdout);
+  assert.ok(height > 0 && height <= 640, `height ${height}`);
+});
+
 test("PDF: renders of one file at once all finish, and leave no temp file", windows, async () => {
   for (let round = 0; round < 3; round++) {
     const dir = mkdtempSync(join(tmpdir(), "cria-pdf-")), [program, args] = P.pdf(join(SAMPLES, "sample.pdf"), dir, "k", 1, 2, 200);

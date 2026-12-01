@@ -159,7 +159,13 @@ mkdir -p "$dir" || exit 1
 n=$from
 while [ "$n" -le "$to" ]; do
   out="$dir/$key-$stamp-p$n"
-  [ -f "$out.png" ] || pdftoppm -png -f "$n" -l "$n" -scale-to-x "$wide" -scale-to-y -1 -singlefile "$src" "$out" || exit 1
+  # A page renders $wide pixels wide, but no taller than four widths: the PDF alone sets a
+  # page's shape, and a crafted narrow one would make gigabyte bitmaps and PNGs.
+  scale=$(pdfinfo -f "$n" -l "$n" "$src" | awk -v n="$n" -v wide="$wide" '
+    $1 == "Page" && $2 == n && $3 == "size:" { w = $4; h = $6 }
+    $1 == "Page" && $2 == n && $3 == "rot:" { r = $4 }
+    END { if (r % 180) { t = w; w = h; h = t }; print (w > 0 && h > 4 * w) ? "-scale-to-x -1 -scale-to-y " 4 * wide : "-scale-to-x " wide " -scale-to-y -1" }')
+  [ -f "$out.png" ] || pdftoppm -png -f "$n" -l "$n" $scale -singlefile "$src" "$out" || exit 1
   n=$((n + 1))
 done
 echo "Stamp: $stamp"
