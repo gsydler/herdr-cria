@@ -1,5 +1,5 @@
-// "Open in editor": $VISUAL or $EDITOR, else the default app for the file. An editor that
-// draws in a terminal opens in a new Herdr tab, in the file's folder.
+// "Open in editor": $VISUAL or $EDITOR, else a text editor (TextEdit, Notepad; on Linux an
+// error). An editor that draws in a terminal opens in a new Herdr tab, in the file's folder.
 import { exec, run, window } from "herdr";
 import { commands } from "./platform.js";
 import { terminalEditor } from "./editor-command.js";

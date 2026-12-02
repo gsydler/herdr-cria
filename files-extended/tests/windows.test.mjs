@@ -4,9 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commands } from "../mods/cria-files-extended/platform.js";
 import { listCommand } from "../mods/cria-files-extended/listing.js";
+import { repoCommand } from "../mods/cria-files-extended/git-repo.js";
 
 const W = commands("windows", new Set());
-const all = () => [listCommand("C:/a", "windows"), ...Object.values(W).map((make) => make("C:/a", "C:/b", true))];
+const all = () => [listCommand("C:/a", "windows"), repoCommand("windows", "C:/a"), ...Object.values(W).map((make) => make("C:/a", "C:/b", true))];
 
 test("Windows commands use only PowerShell: Herdr's PATH there has no sh, mv or rm", () => {
   for (const [program, args] of all()) {
@@ -50,6 +51,14 @@ test("Paste and Duplicate refuse a name taken; Delete removes a link alone; a ca
   assert.match(W.rename("C:/a", "C:/A", true)[1].at(-1), /NewGuid/);
 });
 
+test("Delete, Trash, Move and Rename refuse first a name Windows would trim to its sibling's", () => {
+  for (const name of ["remove", "trash", "move", "rename"]) {
+    const script = W[name]("C:/a.", "C:/b", false)[1].at(-1), at = script.indexOf("-match '[. ]$'");
+    assert.ok(at >= 0, name);
+    assert.ok(at < script.search(/Remove-Item|Move-Item|DeleteDirectory|\$item =/), name);
+  }
+});
+
 test("Unix commands pass paths as arguments, never inside the script", () => {
   for (const system of ["macos", "linux", "remote"]) {
     const [program, args] = commands(system, new Set()).copy("/a/$(x).txt", "/b/y.txt");
@@ -59,10 +68,22 @@ test("Unix commands pass paths as arguments, never inside the script", () => {
 });
 
 test("editor off Windows: one process with the file as a value", () => {
-  for (const [system, opener] of [["macos", "open"], ["linux", "xdg-open"]]) {
+  for (const [system, fallback] of [["macos", "open -t"], ["linux", ""]]) {
     const [program, args] = commands(system, new Set()).editor("/a b/$(x).md");
     assert.equal(program, "sh");
     assert.ok(!args[1].includes("$(x)"));
-    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", opener]);
+    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", fallback]);
   }
+});
+
+test("editor on Windows with neither set: Notepad by its full path, never the default app", () => {
+  const script = commands("windows", new Set()).editor("C:/a.bat")[1].at(-1);
+  assert.ok(!script.includes("Invoke-Item"));
+  assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
+});
+
+test("editor on Windows: a path holding a double quote is refused before any program starts", () => {
+  const script = commands("windows", new Set()).editor("C:/a.md")[1].at(-1);
+  const at = script.indexOf("$file.Contains($quote)");
+  assert.ok(at >= 0 && at < script.indexOf("Start-Process"));
 });

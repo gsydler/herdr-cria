@@ -19,7 +19,7 @@ Logic sits in modules marked "Pure, so node --test covers it" (`listing.js`, `pl
 
 ## Standalone, with one optional partner
 
-The mod works alone. It opens files in `cria-file-preview` only when that mod is installed, looked for at each click. Its one contract with it is `open-file.js`, and the install rules in both recipes: this one swaps out a Files panel that `cria-file-preview`'s install patched, and that one leaves this panel alone. `open-file.js`, `editor.js` and `editor-command.js` (Open in editor, which both mods have) must stay identical to their copies in `file-preview/mods/cria-file-preview/` (`check-herdr.mjs`'s `SAME` list fails otherwise): a change to one is made to both, with a line in each entry's changelog when people would notice it.
+The mod works alone. It opens files in `cria-file-preview` only when that mod is installed, looked for at each click. Its one contract with it is `open-file.js`, and the install rules in both recipes: this one swaps out a Files panel that `cria-file-preview`'s install patched, and that one leaves this panel alone. `open-file.js`, `editor.js`, `editor-command.js` (Open in editor, which both mods have) and `git-repo.js` (finding the repository) must stay identical to their copies in `file-preview/mods/cria-file-preview/` (`check-herdr.mjs`'s `SAME` list fails otherwise): a change to one is made to both, with a line in each entry's changelog when people would notice it.
 
 The mod name appears in asset paths (`mods/cria-files-extended/…`): a rename touches all of them. The folder name (`files-extended`) is only in the address and this repo's paths.
 
@@ -27,7 +27,7 @@ The mod name appears in asset paths (`mods/cria-files-extended/…`): a rename t
 
 What the `release-check` skill holds this mod to, besides the repo-wide steps:
 
-- **Security:** shell scripts take values only as `"$1"`, `"$2"`…; PowerShell values only through `powershell` in `platform.js`, as character codes. A command that changes files runs only from a menu row the person picked, and Delete asks first. The mod reaches no network and writes nothing of its own.
+- **Security:** shell scripts take values only as `"$1"`, `"$2"`…; PowerShell values only through `powershell` in `platform.js`, as character codes. A command that changes files runs only from a menu row the person picked, and Delete asks first. The mod reaches no network and writes nothing of its own but the trusted repositories' shared key. `git status`, and any git command that reads the index, runs only in a repository the person trusted. Open in editor never falls back to the default app.
 - **Feature list:** every row in `menu.js`, every command in `platform.js` and `listing.js`, every kind in `icons.js` and every block prop (`open`, `icon_colors`) is in `README.md` ("Features", "Platforms") and `RECIPE.md` ("What you see", "How it behaves"), and each claim there is in the code.
 - **Preview:** anything drawn (`main.js`'s rows, header, menu and forms, `icons/`, the chevrons) changed since `preview.png`'s last commit makes it stale.
 

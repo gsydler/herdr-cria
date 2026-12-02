@@ -4,6 +4,14 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Security
+
+- Git marks show in a repository once you click **Trust** in the bar at the top of the panel: `git status` runs programs the repository's own settings name, and a downloaded folder can bring its own. Finding the repository runs none of them.
+- Open in editor with no `$VISUAL` or `$EDITOR` opens the file in TextEdit on macOS and Notepad on Windows, never in its default app, which could run a script. On Linux it asks you to set `$EDITOR`.
+- On Windows, Open in editor refuses a path holding a double quote.
+- On Windows, `git` doesn't run when the folder's git data names another computer, since Windows would offer it your credentials.
+- On Windows, Delete, Move to Recycle Bin, Rename and Move refuse a name ending in a dot or a space, because Windows would act on the item without them.
+
 ## [0.1.0] - 2026-11-13
 
 ### Added

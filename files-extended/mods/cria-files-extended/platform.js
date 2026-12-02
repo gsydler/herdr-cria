@@ -24,15 +24,18 @@ const withProfile = shell();
 export const win = (path) => path.replaceAll("/", "\\");
 const ps = (script, ...paths) => powershell(script, ...paths.map(win));
 
-// $VISUAL or $EDITOR without its wait flag, else the default app. The program may be
-// quoted, or be a whole path with spaces and no quotes at all. Runs with the person's
-// profile, Windows' counterpart of the login shell.
+// $VISUAL or $EDITOR without its wait flag, else Notepad, by its full path: the default app
+// would run a .bat or .js instead of opening it. The program may be quoted, or be a whole
+// path with spaces and no quotes at all. The file goes in wrapped in double quotes, so a
+// path holding one is refused. Runs with the person's profile, Windows'
+// counterpart of the login shell.
 const EDITOR = String.raw`
 $file = $args[0]
 $editor = if ($env:VISUAL) { $env:VISUAL } else { $env:EDITOR }
 $quote = [string][char]34
+if ($file.Contains($quote)) { throw 'No Windows file name holds a double quote' }
 $text = ([string]$editor -replace '(^|\s)(--wait|-w)(?=\s|$)', '').Trim()
-if (-not $text) { Invoke-Item -LiteralPath $file; return }
+if (-not $text) { $text = $quote + [Environment]::SystemDirectory + '\notepad.exe' + $quote }
 if ($text.StartsWith($quote)) {
   $end = $text.IndexOf($quote, 1)
   $program = $text.Substring(1, $end - 1)
@@ -63,6 +66,11 @@ const UNIX = {
 // Move-Item and Copy-Item, likewise.
 const TAKEN = "if (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') }; ";
 
+// Windows drops a dot or space that ends a path's last name, so "foo." reaches the
+// sibling "foo": deleting, trashing, moving or renaming it would change that item
+// instead. Linux and \\wsl$ can make such names; they are refused.
+const OTHER = "if ($args[0] -match '[. ]$') { throw ('Windows would act on another item than ' + (Split-Path -Leaf $args[0]) + ': the name ends in a dot or a space') }; ";
+
 // Windows PowerShell's Remove-Item -Recurse goes into a link to a folder (a junction or a
 // symbolic link) and deletes what it points to. A link is deleted alone, and the links
 // inside a folder are deleted before the folder, without going into them.
@@ -75,11 +83,11 @@ const WINDOWS = {
   newFile: (path) => ps("[IO.File]::Open($args[0], 'CreateNew').Close()", path),
   newFolder: (path) => ps("if (Test-Path -LiteralPath $args[0]) { throw ($args[0] + ' already exists') }; [void][IO.Directory]::CreateDirectory($args[0])", path),
   // Move-Item refuses a folder rename that only changes case, so that goes through a temporary name.
-  rename: (from, to, caseOnly) => powershell("if ($args[2]) { $t = $args[1] + '.' + [guid]::NewGuid(); Move-Item -LiteralPath $args[0] -Destination $t; Move-Item -LiteralPath $t -Destination $args[1] } elseif (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') } else { Move-Item -LiteralPath $args[0] -Destination $args[1] }", win(from), win(to), caseOnly ? "1" : ""),
-  move: (from, to) => ps(`${TAKEN}Move-Item -LiteralPath $args[0] -Destination $args[1]`, from, to),
+  rename: (from, to, caseOnly) => powershell(OTHER + "if ($args[2]) { $t = $args[1] + '.' + [guid]::NewGuid(); Move-Item -LiteralPath $args[0] -Destination $t; Move-Item -LiteralPath $t -Destination $args[1] } elseif (Test-Path -LiteralPath $args[1]) { throw ($args[1] + ' already exists') } else { Move-Item -LiteralPath $args[0] -Destination $args[1] }", win(from), win(to), caseOnly ? "1" : ""),
+  move: (from, to) => ps(`${OTHER}${TAKEN}Move-Item -LiteralPath $args[0] -Destination $args[1]`, from, to),
   copy: (from, to) => ps(`${TAKEN}Copy-Item -LiteralPath $args[0] -Destination $args[1] -Recurse`, from, to),
-  remove: (path) => ps(REMOVE, path),
-  trash: (path) => ps("Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; if (Test-Path -LiteralPath $args[0] -PathType Container) { $fs::DeleteDirectory($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') }", path),
+  remove: (path) => ps(OTHER + REMOVE, path),
+  trash: (path) => ps(OTHER + "Add-Type -AssemblyName Microsoft.VisualBasic; $fs = [Microsoft.VisualBasic.FileIO.FileSystem]; if (Test-Path -LiteralPath $args[0] -PathType Container) { $fs::DeleteDirectory($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') } else { $fs::DeleteFile($args[0], 'OnlyErrorDialogs', 'SendToRecycleBin') }", path),
   open: (path) => ps("Invoke-Item -LiteralPath $args[0]", path),
   reveal: (path) => ps("Start-Process explorer.exe -ArgumentList ('/select,' + [char]34 + $args[0] + [char]34)", path),
   editor: (path) => withProfile(EDITOR, win(path)),
@@ -98,9 +106,10 @@ export const onShare = (path) => /^[\\/]{2}/.test(path);
  */
 export function commands(system, tools, file) {
   if (system === "windows") return file && onShare(file) ? WINDOWS_SHARE : WINDOWS;
-  if (system === "macos") return { ...UNIX, editor: (p) => editorCommand(p, "open"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]],
+  if (system === "macos") return { ...UNIX, editor: (p) => editorCommand(p, "open -t"), open: (p) => ["open", [p]], reveal: (p) => ["open", ["-R", p]],
     ...(tools.has("trash") ? { trash: (p) => ["trash", [p]] } : {}) };
-  if (system === "linux") return { ...UNIX, editor: (p) => editorCommand(p, "xdg-open"),
+  // Linux has no command that opens any file as text, only xdg-open's default app.
+  if (system === "linux") return { ...UNIX, editor: (p) => editorCommand(p, ""),
     ...(tools.has("xdg-open") ? { open: (p) => ["xdg-open", [p]], reveal: (p) => ["xdg-open", [dirname(p)]] } : {}),
     ...(tools.has("gio") ? { trash: (p) => ["gio", ["trash", "--", p]] } : {}) };
   return UNIX;

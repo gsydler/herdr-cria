@@ -87,7 +87,7 @@ for (const [name, carriers] of allMods) {
 
 // Files two mods each carry a copy of, since a mod can't import another's: open-file.js is how a
 // panel opens cria-file-preview (file-preview/CLAUDE.md), and both open files in the editor alike.
-const SAME = ["open-file.js", "editor-command.js", "editor.js"];
+const SAME = ["open-file.js", "editor-command.js", "editor.js", "git-repo.js"];
 for (const same of SAME) {
   const copies = [...allMods].flatMap(([name, [entry]]) => exists(`${entry}/mods/${name}/${same}`) ? [`${entry}/mods/${name}/${same}`] : []);
   for (const file of copies.slice(1)) if (read(file) !== read(copies[0])) error(`${file} differs from ${copies[0]}: copies of ${same} must be identical`);

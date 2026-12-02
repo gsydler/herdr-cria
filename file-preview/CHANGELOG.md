@@ -13,6 +13,15 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 - A picture zoomed past the pane no longer shows scrollbars: drag it or scroll to move it.
 
+### Security
+
+- Open in editor with no `$VISUAL` or `$EDITOR` opens the file in TextEdit on macOS and Notepad on Windows, never in its default app, which could run a script. On Linux it asks you to set `$EDITOR`.
+- A Markdown file stages at most 50 local images, picture files only, 10 MB each. A link or image under `/net/<host>` or `/Network/Servers/<host>`, which macOS and Linux mount on first access, is refused like a Windows network share.
+- After **Load them**, a web image that a later version of the file adds waits for a new click, and images already loaded aren't downloaded again on each save.
+- On Windows, Open in editor refuses a path holding a double quote.
+- On Windows, `git` doesn't run when the folder's git data names another computer, since Windows would offer it your credentials.
+- On Linux, a PDF page taller than four widths renders at most four widths tall.
+
 ## [0.1.1] - 2026-11-13
 
 ### Changed

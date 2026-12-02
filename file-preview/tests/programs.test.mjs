@@ -15,6 +15,7 @@ import { terminalEditor } from "../mods/cria-file-preview/editor-command.js";
 const SAMPLES = fileURLToPath(new URL("../samples/", import.meta.url));
 const PLATFORM = { darwin: "macos", win32: "windows" }[process.platform] ?? process.platform; // as Herdr's window().platform
 const P = programs(PLATFORM), windows = { skip: PLATFORM !== "windows" };
+const MAX = 10 * 1024 * 1024; // the most bytes stage copies, as media.js passes it
 const has = (program) => PLATFORM === "windows" || spawnSync("sh", ["-c", `command -v ${program}`]).status === 0;
 const run = ([program, args], options) => spawnSync(program, args, { encoding: "utf8", ...options });
 
@@ -51,22 +52,34 @@ test("pdfPages: a path outside the cache folder is refused", () => {
 
 test("stage: copies once, named by key and modification time", () => {
   const dir = mkdtempSync(join(tmpdir(), "cria-stage-"));
-  const first = run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png"));
+  const first = run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png", MAX));
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout.trim(), /^k-\d+\.png$/);
   assert.ok(existsSync(join(dir, first.stdout.trim())));
-  assert.equal(run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png")).stdout, first.stdout);
+  assert.equal(run(P.stage(join(SAMPLES, "img/picture.png"), dir, "k", "png", MAX)).stdout, first.stdout);
 
-  const gone = run(P.stage(join(SAMPLES, "img/missing.png"), dir, "k", "png"));
+  const gone = run(P.stage(join(SAMPLES, "img/missing.png"), dir, "k", "png", MAX));
   assert.equal(gone.status, 1);
   assert.equal(gone.stderr.trim(), "This file is no longer available");
+});
+
+test("stage: refuses a file over the cap, and leaves nothing behind", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cria-stage-")), big = join(dir, "big.png"), cache = join(dir, "cache");
+  writeFileSync(big, Buffer.alloc(2 * 1048576 + 1));
+  const r = run(P.stage(big, cache, "k", "png", 2 * 1048576));
+  assert.equal(r.status, 1);
+  assert.equal(r.stderr.trim(), "This image is over 2 MB");
+  // Windows refuses before it makes the cache folder, POSIX after.
+  assert.deepEqual(existsSync(cache) ? readdirSync(cache) : [], []);
+  writeFileSync(big, Buffer.alloc(2 * 1048576));
+  assert.equal(run(P.stage(big, cache, "k", "png", 2 * 1048576)).status, 0, "exactly the cap stages");
 });
 
 test("stage: a copy counts as new, however old the file", () => {
   const dir = mkdtempSync(join(tmpdir(), "cria-stage-")), old = join(dir, "old.png");
   writeFileSync(old, "x");
   utimesSync(old, new Date("2020-01-01"), new Date("2020-01-01"));
-  const name = run(P.stage(old, join(dir, "cache"), "k", "png")).stdout.trim();
+  const name = run(P.stage(old, join(dir, "cache"), "k", "png", MAX)).stdout.trim();
   assert.ok(Date.now() - statSync(join(dir, "cache", name)).mtimeMs < 60000);
 });
 
@@ -75,7 +88,7 @@ test("stage: a read-only or hidden file stages, and its copy is neither", window
   writeFileSync(source, "x");
   chmodSync(source, 0o444);
   spawnSync("attrib", ["+h", source]);
-  const r = run(P.stage(source, join(dir, "cache"), "k", "png"));
+  const r = run(P.stage(source, join(dir, "cache"), "k", "png", MAX));
   assert.equal(r.status, 0, r.stderr);
   const copy = join(dir, "cache", r.stdout.trim()), mode = spawnSync("attrib", [copy], { encoding: "utf8" }).stdout;
   assert.doesNotMatch(mode.slice(0, 12), /[RH]/);
@@ -190,6 +203,28 @@ test("PDF pages render, two of them, as PNGs in the cache folder", {
   assert.deepEqual(readdirSync(dir).sort(), out.pages.map((p) => p.path.replace("data/cria-file-preview/", "")).sort());
 });
 
+// A one-page PDF whose page is `width` by `height` points, and holds nothing else.
+function blankPdf(path, width, height) {
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] >>`];
+  let text = "%PDF-1.4\n";
+  const offsets = objects.map((object, i) => { const at = text.length; text += `${i + 1} 0 obj\n${object}\nendobj\n`; return at; });
+  const xref = text.length;
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("")}`;
+  writeFileSync(path, `${text}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}
+
+test("PDF with poppler: a narrow, tall page renders no taller than four widths", {
+  skip: PLATFORM !== "linux" ? "poppler renders PDFs on Linux only" : !has("pdftoppm") && "poppler-utils isn't installed",
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), "cria-pdf-")), pdf = join(dir, "tall.pdf");
+  blankPdf(pdf, 10, 1000);
+  const r = run(P.pdf(pdf, join(dir, "cache"), "k", 1, 1, 160));
+  assert.equal(r.status, 0, r.stderr);
+  const [png] = readdirSync(join(dir, "cache"));
+  const { height } = pictureSize(run(P.size(join(dir, "cache", png))).stdout);
+  assert.ok(height > 0 && height <= 640, `height ${height}`);
+});
+
 test("PDF: renders of one file at once all finish, and leave no temp file", windows, async () => {
   for (let round = 0; round < 3; round++) {
     const dir = mkdtempSync(join(tmpdir(), "cria-pdf-")), [program, args] = P.pdf(join(SAMPLES, "sample.pdf"), dir, "k", 1, 2, 200);
@@ -248,6 +283,14 @@ for (const [form, value] of [["quoted", (p) => `"${p}" --wait`], ["unquoted", (p
   });
 }
 
+test("editor: a path holding a double quote is refused, never split into the editor's arguments", windows, () => {
+  const { program, out } = fakeEditor();
+  const r = run(commands("windows", new Set()).editor('C:/a" & calc & "b.md'), { env: { ...process.env, VISUAL: program, EDITOR: "" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /double quote/);
+  assert.ok(!existsSync(out));
+});
+
 // A stand-in program that records its arguments. No space in its path: $EDITOR is split into words.
 function fakePosix(name) {
   const dir = mkdtempSync(join(tmpdir(), "cria-editor-")), program = join(dir, name), out = join(dir, "opened.txt");
@@ -274,10 +317,18 @@ test("editor: $EDITOR when $VISUAL is empty", posix, () => {
   assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
 });
 
-test("editor: the system's opener when neither is set", posix, () => {
-  const { dir, out } = fakePosix(PLATFORM === "linux" ? "xdg-open" : "open");
-  assert.equal(editorRun("/a.md", { PATH: `${dir}:${process.env.PATH}` }).status, 0);
-  assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
+test("editor: a text editor when neither is set, never the default app, which runs scripts", posix, () => {
+  const open = fakePosix("open"), xdg = fakePosix("xdg-open");
+  const r = editorRun("/a.command", { PATH: `${open.dir}:${xdg.dir}:${process.env.PATH}` });
+  assert.ok(!existsSync(xdg.out), "xdg-open ran");
+  if (PLATFORM === "macos") {
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readFileSync(open.out, "utf8").trim().split("\n"), ["-t", "/a.command"]);
+  } else {
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Set \$VISUAL or \$EDITOR/);
+    assert.ok(!existsSync(open.out), "open ran");
+  }
 });
 
 test("editor: a program that isn't there fails, for the toast", posix, () => {

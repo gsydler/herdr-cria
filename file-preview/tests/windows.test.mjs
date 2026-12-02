@@ -6,6 +6,9 @@ import { normalize, dirname, localPath, samePath, relativePath, native, changedF
 import { resolveLink } from "../mods/cria-file-preview/links.js";
 import { commands } from "../mods/cria-file-preview/platform.js";
 import { programs } from "../mods/cria-file-preview/programs.js";
+import { repoCommand } from "../mods/cria-file-preview/git-repo.js";
+
+const MAX = 10 * 1024 * 1024; // the most bytes stage copies
 
 test("normalize: a drive or share keeps its root, in any slash form", () => {
   assert.equal(normalize("C:\\a\\.\\b\\..\\c.md"), "C:/a/c.md");
@@ -84,6 +87,16 @@ test("resolveLink: never reaches another computer, where Windows would send the 
   }
 });
 
+test("resolveLink: an automounted host on macOS and Linux is another computer, a document on it keeps its links there", () => {
+  const refused = { error: "Can't open links to another computer" };
+  for (const link of ["/net/evil/x.png", "../../../../net/evil/x.png", "file:///net/evil/x.png", "/Network/Servers/evil/x.png"]) {
+    assert.deepEqual(resolveLink("/r/a.md", link), refused, link);
+  }
+  assert.deepEqual(resolveLink("/net/srv/a.md", "b.png"), { file: "/net/srv/b.png" });
+  assert.deepEqual(resolveLink("/net/srv/a.md", "/net/evil/x.png"), refused);
+  assert.deepEqual(resolveLink("/r/a.md", "/network/x.png"), { file: "/network/x.png" }, "only the automount roots");
+});
+
 test("resolveLink: // is only a path on POSIX", () => {
   assert.deepEqual(resolveLink("/r/a.md", "//usr/b.md"), { file: "/usr/b.md" });
   assert.deepEqual(resolveLink("/r/a.md", "/\\x.md"), { file: "/\\x.md" });
@@ -128,9 +141,9 @@ test("changedFile: the file in any slash form, or the folder when the list overf
 
 test("Windows commands use only what Windows ships: Herdr's PATH has no sh, file or rm", () => {
   const p = programs("windows"), menu = commands("windows", new Set());
-  const all = [p.stage("C:/a.png", "C:/d", "k", "png"), p.fetch("https://x/a.png", "C:/d", "k"), p.size("C:/a.png"), p.mime("C:/a.png"),
+  const all = [p.stage("C:/a.png", "C:/d", "k", "png", MAX), p.fetch("https://x/a.png", "C:/d", "k"), p.size("C:/a.png"), p.mime("C:/a.png"),
     p.bytes("C:/a.png"), p.head("C:/a.txt", 5), p.prune("C:/d"), p.move("C:/a", "C:/b"), p.remove("C:/a"), p.pdf("C:/a.pdf", "C:/d", "k", 1, 6, 1600),
-    menu.open("C:/a.md"), menu.reveal("C:/a.md"), menu.editor("C:/a.md")];
+    menu.open("C:/a.md"), menu.reveal("C:/a.md"), menu.editor("C:/a.md"), repoCommand("windows", "C:/a")];
   for (const [program, args] of all) {
     assert.equal(program, "powershell");
     assert.ok(!args.at(-1).includes('"'), "Windows PowerShell 5 mangles double quotes on its command line");
@@ -139,7 +152,7 @@ test("Windows commands use only what Windows ships: Herdr's PATH has no sh, file
 
 test("other systems keep their commands", () => {
   const linux = programs("linux"), mac = programs("macos");
-  assert.equal(linux.stage("/a.png", "/d", "k", "png")[0], "sh");
+  assert.equal(linux.stage("/a.png", "/d", "k", "png", MAX)[0], "sh");
   assert.equal(mac.fetch("https://x/a.png", "/d", "k")[0], "sh");
   assert.equal(programs("remote").bytes("/a.png")[0], "sh");
   assert.equal(programs("remote").head("/a.txt", 5)[0], "sh");
@@ -171,13 +184,25 @@ test("a failed PowerShell command reports one line, not its whole error record",
 });
 
 test("editor off Windows: one process with the file as a value, since the menu's copy dies with its popup", () => {
-  for (const [system, opener] of [["macos", "open"], ["linux", "xdg-open"]]) {
+  for (const [system, fallback] of [["macos", "open -t"], ["linux", ""]]) {
     const [program, args] = commands(system, new Set()).editor("/a b/$(x).md");
     assert.equal(program, "sh");
     assert.equal(args[0], "-c");
     assert.ok(!args[1].includes("$(x)"));
-    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", opener]);
+    assert.deepEqual(args.slice(2), ["editor", "/a b/$(x).md", fallback]);
   }
+});
+
+test("editor on Windows with neither set: Notepad by its full path, never the default app", () => {
+  const script = commands("windows", new Set()).editor("C:/a.bat")[1].at(-1);
+  assert.ok(!script.includes("Invoke-Item"));
+  assert.match(script, /\[Environment\]::SystemDirectory \+ '\\notepad\.exe'/);
+});
+
+test("editor on Windows: a path holding a double quote is refused before any program starts", () => {
+  const script = commands("windows", new Set()).editor("C:/a.md")[1].at(-1);
+  const at = script.indexOf("$file.Contains($quote)");
+  assert.ok(at >= 0 && at < script.indexOf("Start-Process"));
 });
 
 test("editor: one process that loads the profile, since the menu's copy dies with its popup", () => {

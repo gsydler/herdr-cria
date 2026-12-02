@@ -5,11 +5,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { commands } from "../mods/cria-files-extended/platform.js";
-import { listCommand, parseListing, PER_FOLDER } from "../mods/cria-files-extended/listing.js";
+import { listCommand, parseListing, PER_FOLDER, statusArgs, gitMarks } from "../mods/cria-files-extended/listing.js";
+import { REPO, parseRepo, repoCommand } from "../mods/cria-files-extended/git-repo.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
 
 const PLATFORM = { darwin: "macos", win32: "windows" }[process.platform] ?? process.platform; // as Herdr's window().platform
@@ -171,6 +172,21 @@ test("delete: a junction goes, the folder it points to stays whole", windows, ()
   assert.equal(readFileSync(join(dir, "data", "keep.txt"), "utf8"), "kept");
 });
 
+test("a name ending in a dot or space is refused on Windows, which would act on its sibling", windows, () => {
+  const dir = scratch();
+  mkdirSync(join(dir, "config"));
+  writeFileSync(join(dir, "config", "keep.txt"), "kept");
+  for (const name of ["config.", "config "]) {
+    for (const [action, command] of [["remove", C.remove(at(dir, name))], ["trash", C.trash(at(dir, name))],
+      ["move", C.move(at(dir, name), at(dir, "elsewhere"))], ["rename", C.rename(at(dir, name), at(dir, "renamed"), false)]]) {
+      const r = run(command);
+      assert.notEqual(r.status, 0, `${action} ${JSON.stringify(name)}`);
+      assert.match(r.stderr, /ends in a dot or a space/, action);
+    }
+  }
+  assert.equal(readFileSync(join(dir, "config", "keep.txt"), "utf8"), "kept");
+});
+
 test("PowerShell gets a value whole, however hostile", windows, () => {
   const dir = scratch(), name = "it's '; Remove-Item x; ' $(y) `n.txt";
   assert.equal(run(C.newFile(at(dir, name))).status, 0);
@@ -206,6 +222,14 @@ for (const [form, value] of [["quoted", (p) => `"${p}" --wait`], ["unquoted", (p
   });
 }
 
+test("editor: a path holding a double quote is refused, never split into the editor's arguments", windows, () => {
+  const { program, out } = fakeEditor();
+  const r = run(C.editor('C:/a" & calc & "b.md'), { env: { ...process.env, VISUAL: program, EDITOR: "" } });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /double quote/);
+  assert.ok(!existsSync(out));
+});
+
 // A stand-in program that records its arguments. No space in its path: $EDITOR is split into words.
 function fakePosix(name) {
   const dir = scratch("cria-editor-"), program = join(dir, name), out = join(dir, "opened.txt");
@@ -230,10 +254,18 @@ test("editor: $EDITOR when $VISUAL is empty", posix, () => {
   assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
 });
 
-test("editor: the system's opener when neither is set", posix, () => {
-  const { dir, out } = fakePosix(PLATFORM === "linux" ? "xdg-open" : "open");
-  assert.equal(editorRun("/a.md", { PATH: `${dir}:${process.env.PATH}` }).status, 0);
-  assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
+test("editor: a text editor when neither is set, never the default app, which runs scripts", posix, () => {
+  const open = fakePosix("open"), xdg = fakePosix("xdg-open");
+  const r = editorRun("/a.command", { PATH: `${open.dir}:${xdg.dir}:${process.env.PATH}` });
+  assert.ok(!existsSync(xdg.out), "xdg-open ran");
+  if (PLATFORM === "macos") {
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readFileSync(open.out, "utf8").trim().split("\n"), ["-t", "/a.command"]);
+  } else {
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /Set \$VISUAL or \$EDITOR/);
+    assert.ok(!existsSync(open.out), "open ran");
+  }
 });
 
 test("editor: a program that isn't there fails, for the toast", posix, () => {
@@ -256,4 +288,64 @@ test("editor: a profile's greeting on stdout doesn't become part of $EDITOR", po
   const r = editorRun("/a.md", { HOME: home });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(out, "utf8").trim(), "/a.md");
+});
+
+// git with none of the person's settings, and a name for commits.
+const hasGit = spawnSync("git", ["--version"]).status === 0;
+const gitOnly = { skip: (PLATFORM === "windows" || !hasGit) && "needs git, and sh for the filter" };
+const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+const git = (cwd, ...args) => run(["git", args], { cwd, env: GIT_ENV });
+const gitOk = (cwd, ...args) => { const r = git(cwd, ...args); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+
+// A repository whose own settings run a program on a tracked file whose timestamp moved,
+// as a downloaded folder with its own .git can: `marker` appears when the program runs.
+function armed(dir, marker) {
+  mkdirSync(dir);
+  gitOk(dir, "init", "-q");
+  writeFileSync(join(dir, "a.txt"), "a\n");
+  gitOk(dir, "add", "a.txt");
+  gitOk(dir, "commit", "-qm", "a");
+  gitOk(dir, "config", "filter.x.clean", `touch '${marker}'; cat`);
+  writeFileSync(join(dir, ".git", "info", "attributes"), "* filter=x\n");
+  utimesSync(join(dir, "a.txt"), new Date(2000, 0, 1), new Date(2000, 0, 1));
+}
+
+test("git marks: finding the repository runs none of the programs its settings name", gitOnly, () => {
+  const top = join(scratch(), "repo"), marker = join(scratch(), "ran");
+  armed(top, marker);
+  const found = git(join(top), ...REPO);
+  assert.equal(found.status, 0, found.stderr);
+  assert.deepEqual(parseRepo(found.stdout), { gitDir: `${realpathSync(top)}/.git`, top: realpathSync(top) });
+  assert.ok(!existsSync(marker), "rev-parse ran the filter");
+  git(top, "status", "--porcelain");
+  assert.ok(existsSync(marker), "plain git status should run it: the repository isn't armed");
+});
+
+test("git marks: status in a trusted repository leaves a submodule's own settings alone", gitOnly, () => {
+  const top = join(scratch(), "outer"), marker = join(scratch(), "ran");
+  mkdirSync(top);
+  gitOk(top, "init", "-q");
+  armed(join(top, "sub"), marker);
+  gitOk(top, "update-index", "--add", "--cacheinfo", `160000,${gitOk(join(top, "sub"), "rev-parse", "HEAD").trim()},sub`);
+  gitOk(top, "commit", "-qm", "sub");
+  writeFileSync(join(top, "new.txt"), "n\n");
+  const repo = parseRepo(gitOk(top, ...REPO)), status = git(top, ...statusArgs(repo));
+  assert.equal(status.status, 0, status.stderr);
+  assert.deepEqual(gitMarks(status.stdout, repo.top, 100), { [`${repo.top}/new.txt`]: "A" });
+  assert.ok(!existsSync(marker), "status ran the submodule's filter");
+  git(top, "status", "--porcelain");
+  assert.ok(existsSync(marker), "plain git status should run it: the submodule isn't armed");
+});
+
+test("git repository on Windows: a .git file or settings naming a share stop git before it runs", windows, () => {
+  const dir = scratch(), deep = join(dir, "x", "deep"), settings = join(dir, "y");
+  mkdirSync(deep, { recursive: true });
+  writeFileSync(join(dir, "x", ".git"), "gitdir: //evil/s/x\n");
+  mkdirSync(join(settings, ".git"), { recursive: true });
+  writeFileSync(join(settings, ".git", "config"), "[include]\n\tpath = //evil/s/c\n");
+  for (const folder of [deep, settings]) {
+    const r = run(repoCommand("windows", folder));
+    assert.notEqual(r.status, 0, folder);
+    assert.match(r.stderr, /another computer/, folder);
+  }
 });
