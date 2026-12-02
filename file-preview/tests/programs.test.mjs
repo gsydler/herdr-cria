@@ -69,7 +69,8 @@ test("stage: refuses a file over the cap, and leaves nothing behind", () => {
   const r = run(P.stage(big, cache, "k", "png", 2 * 1048576));
   assert.equal(r.status, 1);
   assert.equal(r.stderr.trim(), "This image is over 2 MB");
-  assert.deepEqual(readdirSync(cache), []);
+  // Windows refuses before it makes the cache folder, POSIX after.
+  assert.deepEqual(existsSync(cache) ? readdirSync(cache) : [], []);
   writeFileSync(big, Buffer.alloc(2 * 1048576));
   assert.equal(run(P.stage(big, cache, "k", "png", 2 * 1048576)).status, 0, "exactly the cap stages");
 });
