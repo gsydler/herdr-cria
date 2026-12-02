@@ -46,9 +46,6 @@ export const repoKey = (on, { gitDir, top }) => JSON.stringify([on ?? null, gitD
 
 export const isTrusted = (list, key) => Array.isArray(list) && list.includes(key);
 
-/** How the Trust row names a repository: the checkout, and its git data when it lives elsewhere. */
-export const repoLabel = ({ gitDir, top }) => gitDir === `${top}/.git` ? top : `${top} (git data in ${gitDir})`;
-
 // Writes nothing under .git (index lock, fsmonitor cookie): the folder watch would refresh again.
 // Pinned to the trusted repository, so nothing the folder holds can point status elsewhere,
 // and blind to submodules, whose own settings were never trusted.

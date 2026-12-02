@@ -8,7 +8,7 @@ import { recordPreviews } from "../mods/cria-files-extended/previews.js";
 import { iconFor } from "../mods/cria-files-extended/icons.js";
 import { existsSync } from "node:fs";
 import { systemOf, commands, labels, toolProbe, toolsFrom } from "../mods/cria-files-extended/platform.js";
-import { parseListing, byKind, gitMarks, repoKey, isTrusted, repoLabel, statusArgs } from "../mods/cria-files-extended/listing.js";
+import { parseListing, byKind, gitMarks, repoKey, isTrusted, statusArgs } from "../mods/cria-files-extended/listing.js";
 import { parseRepo, repoCommand, REPO } from "../mods/cria-files-extended/git-repo.js";
 import { openCommand, shownIn, previewId } from "../mods/cria-files-extended/open-file.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
@@ -246,8 +246,6 @@ test("a repository: two lines or none, trusted by machine, git data and checkout
   assert.ok(!isTrusted([repoKey(null, r)], repoKey(null, { gitDir: "/r/.git", top: "/elsewhere" })), "core.worktree pointing elsewhere");
   assert.ok(!isTrusted(repoKey(null, r), repoKey(null, r)), "a string, not a list");
   assert.ok(!isTrusted(undefined, repoKey(null, r)));
-  assert.equal(repoLabel(r), "/r");
-  assert.equal(repoLabel({ gitDir: "/x/.git", top: "/r" }), "/r (git data in /x/.git)");
 });
 
 test("statusArgs: pinned to the repository, blind to submodules, git's options before status", () => {

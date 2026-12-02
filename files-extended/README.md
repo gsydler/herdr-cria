@@ -8,7 +8,7 @@ A [Herdr](https://herdr.dev) mod: Herdr's Files panel with a right-click menu an
 
 **The tree**
 
-- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on every change on disk. Marks show in a repository once you click **Trust** under its tree: `git status` runs programs a repository's own settings name, and a downloaded folder can bring its own.
+- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on every change on disk. Marks show in a repository once you click **Trust** in the bar at the top of the panel: `git status` runs programs a repository's own settings name, and a downloaded folder can bring its own.
 - An icon for each kind of file (code, scripts, data, config, text, PDF, tables, images, video, audio, archives, databases, fonts, diffs, keys, lock files), painted with your theme's colors. `"icon_colors": false` makes them all one color.
 - With [cria-file-preview](../file-preview/) installed, a click opens the file there: in a new tab, or a split to the right or below (`"open"`). A file already open is brought forward instead of opened again, and the tree stays on its folder. Without it, Herdr's own preview shows the file in the panel.
 
