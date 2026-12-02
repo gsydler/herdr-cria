@@ -4,6 +4,8 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 
 - Hold cmd (ctrl on Linux and Windows) and scroll over a picture to zoom around the pointer. A zoomed picture moves with a drag or the wheel, and shift turns a mouse wheel sideways.

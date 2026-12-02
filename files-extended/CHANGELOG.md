@@ -4,6 +4,8 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Security
 
 - Git marks show in a repository once you click **Trust** in the bar at the top of the panel: `git status` runs programs the repository's own settings name, and a downloaded folder can bring its own. Finding the repository runs none of them.
