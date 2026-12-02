@@ -49,7 +49,7 @@ Herdr asks you to know this before adding a mod:
 
 - **Runs programs:** on macOS and Linux, `sh` to list folders and for New, Rename, Paste, Duplicate and Delete (`mkdir`, `mv`, `cp`, `rm`); `git` to find the repository, and for the marks in one you trusted; `open`, or `xdg-open` and `gio` on Linux, for Open, Reveal and the Trash, and macOS 15's `trash`; your login shell (to read `$EDITOR`) and your editor. On Windows, PowerShell does all of it, loads your PowerShell profile to read `$EDITOR` (Notepad when it's unset), and runs `git` only after checking the folder's git data names no other computer, since Windows would offer it your credentials. A file's path reaches each program as an argument, never as part of a script.
 - **Changes files** only when you pick New, Rename, Paste, Duplicate, Move to Trash or Delete. Delete asks first and deletes for good; Move to Trash can be undone from the Trash. On Windows, a network share mapped to a drive letter may have no Recycle Bin, and Windows then deletes for good; and a name ending in a dot or a space can't be deleted, trashed, renamed or moved, because Windows would act on the item without them.
-- **Reads** the folders it shows, and the file Herdr's preview shows, wherever they are.
+- **Reads** the folders it shows, and the file Herdr's preview shows, wherever they are. On Windows, it also reads the git data of the nearest repository above the folder (`.git`, `commondir`, `config`), to check it names no other computer before `git` runs.
 - **Never reaches the network**, and writes nothing of its own but the list of repositories you trusted, in Herdr's shared values.
 
 ## Platforms

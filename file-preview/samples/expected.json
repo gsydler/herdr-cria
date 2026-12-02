@@ -24,6 +24,7 @@
       { "do": "Click ←", "expect": "Back on README.md; the ← is gone" },
       { "do": "Click the PNG picture", "expect": "sample.pdf opens in the same preview" },
       { "do": "Click \"Load them\"", "expect": "The bar goes; the badge loads or says \"(couldn't load)\"" },
+      { "do": "Then add a line ![second](https://herdr.dev/favicon.ico) to README.md and save it (take it out afterwards)", "expect": "The bar comes back with \"1 web image not loaded\"; the badge stays as it was, not downloaded again" },
       { "do": "On Windows, click \"A link to another computer\"", "expect": "A warning \"Can't open this link\"; the view stays" },
       { "do": "Click \"The Herdr website\"", "expect": "herdr.dev opens in the browser" },
       { "do": "Click Raw", "expect": "The Markdown source with line numbers and colors, the Wrap lines icon before Preview | Raw" }
