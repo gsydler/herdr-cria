@@ -7,8 +7,9 @@ import { baseName, parentOf, within, relativeTo } from "../mods/cria-files-exten
 import { recordPreviews } from "../mods/cria-files-extended/previews.js";
 import { iconFor } from "../mods/cria-files-extended/icons.js";
 import { existsSync } from "node:fs";
-import { systemOf, commands, labels, toolProbe, toolsFrom } from "../mods/cria-files-extended/platform.js";
-import { parseListing, byKind, gitMarks, repoKey, isTrusted, statusArgs } from "../mods/cria-files-extended/listing.js";
+import { commands, labels, toolProbe, toolsFrom } from "../mods/cria-files-extended/platform.js";
+import { systemOf } from "../mods/cria-files-extended/system.js";
+import { parseListing, byKind, gitMarks, repoKey, answers, isTrusted, statusArgs } from "../mods/cria-files-extended/listing.js";
 import { parseRepo, repoCommand, REPO } from "../mods/cria-files-extended/git-repo.js";
 import { openCommand, shownIn, previewId } from "../mods/cria-files-extended/open-file.js";
 import { terminalEditor } from "../mods/cria-files-extended/editor-command.js";
@@ -49,6 +50,13 @@ test("an action the system can't do is left out, and Reveal and Trash use its ow
   assert.deepEqual(desktop("linux", []), ["Open in editor"]);
   assert.deepEqual(desktop("remote"), []);
   assert.equal(systemOf("macos", "server"), "remote");
+});
+
+test("Windows running terminals in WSL takes Linux commands; another machine stays remote", () => {
+  assert.equal(systemOf("windows", null, "Ubuntu"), "linux");
+  assert.equal(systemOf("windows", null, undefined), "windows");
+  assert.equal(systemOf("windows", "server", "Ubuntu"), "remote");
+  assert.equal(systemOf("macos", null, undefined), "macos");
 });
 
 test("Windows has no Recycle Bin on a network share, so Trash is left out there", () => {
@@ -246,6 +254,18 @@ test("a repository: two lines or none, trusted by machine, git data and checkout
   assert.ok(!isTrusted([repoKey(null, r)], repoKey(null, { gitDir: "/r/.git", top: "/elsewhere" })), "core.worktree pointing elsewhere");
   assert.ok(!isTrusted(repoKey(null, r), repoKey(null, r)), "a string, not a list");
   assert.ok(!isTrusted(undefined, repoKey(null, r)));
+});
+
+test("answers: a finished scan serves a refresh by Herdr's rule", () => {
+  const scan = { status: { code: 0, stdout: "" }, started: 100, watchAt: 200, pollAt: 1000 };
+  assert.ok(answers(scan, { after: 100, urgent: true }, 150), "started after the change");
+  assert.ok(!answers(scan, { after: 101, urgent: true }, 150), "an urgent refresh after it started");
+  assert.ok(answers(scan, { after: 101, urgent: false }, 150), "the watch's pause holds");
+  assert.ok(!answers(scan, { after: 101, urgent: false }, 250), "the watch's pause is over");
+  assert.ok(!answers(scan, { after: 0, urgent: false }, 1000), "the poll's pause is over");
+  assert.ok(!answers({ ...scan, status: { code: 1, stdout: "" } }, { after: 0 }, 150), "git failed");
+  assert.ok(!answers({ task: {} }, { after: 0 }, 150), "still running");
+  assert.ok(!answers(undefined, { after: 0 }, 150));
 });
 
 test("statusArgs: pinned to the repository, blind to submodules, git's options before status", () => {

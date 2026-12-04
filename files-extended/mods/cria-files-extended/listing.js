@@ -44,6 +44,14 @@ export const TRUSTED = "cria-files-extended.trusted";
 /** The key trust is kept under: the machine, the git data and the checkout, all three. */
 export const repoKey = (on, { gitDir, top }) => JSON.stringify([on ?? null, gitDir, top]);
 
+/**
+ * Whether a finished scan answers a refresh, by Herdr's rule: it succeeded and its pause holds,
+ * and it started after the change the refresh is for, or the refresh isn't urgent and the
+ * folder watch's pause holds too.
+ */
+export const answers = (scan, { after, urgent }, now) => scan?.status?.code === 0
+  && now < scan.pollAt && (scan.started >= after || (!urgent && now < scan.watchAt));
+
 export const isTrusted = (list, key) => Array.isArray(list) && list.includes(key);
 
 // Writes nothing under .git (index lock, fsmonitor cookie): the folder watch would refresh again.

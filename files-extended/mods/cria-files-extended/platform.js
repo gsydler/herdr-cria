@@ -1,12 +1,8 @@
 // The commands behind the right-click menu, per system. Pure, so node --test covers it.
-// A system is "macos", "linux" or "windows" for files on this computer, or "remote" for
-// files on another machine: a Unix shell over hc, with no desktop to open them in.
+// A system (system.js) is "macos", "linux" or "windows" for files on this computer, or
+// "remote" for files on another machine: a Unix shell over hc, with no desktop to open them in.
 // A command is [program, args]; an action with no command on a system is hidden.
 import { editorCommand } from "./editor-command.js";
-
-export function systemOf(platform, on) {
-  return on ? "remote" : platform;
-}
 
 export const sh = (script, ...args) => ["sh", ["-c", script, "files", ...args]];
 
@@ -119,8 +115,8 @@ export function commands(system, tools, file) {
 const TOOLS = ["trash", "xdg-open", "gio"];
 
 /** The command, as [program, args], that prints which TOOLS this computer has; null on Windows. */
-export function toolProbe(platform) {
-  return platform === "windows" ? null : sh(`for t in ${TOOLS.join(" ")}; do command -v "$t" >/dev/null 2>&1 && echo "$t"; done`);
+export function toolProbe(system) {
+  return system === "windows" ? null : sh(`for t in ${TOOLS.join(" ")}; do command -v "$t" >/dev/null 2>&1 && echo "$t"; done`);
 }
 
 /** The tools toolProbe's output names, as a Set. */

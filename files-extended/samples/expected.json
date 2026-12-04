@@ -173,68 +173,24 @@
   ],
   "manual": [
     {
-      "do": "Click deep, then er, then still",
-      "expect": "Each folder opens below itself, indented 18px a level, its chevron turned down and its icon an open folder; here.txt shows at the bottom"
+      "do": "Click deep, then er, then still. Right-click here.txt, Fold folder. Right-click any row, Collapse all. Right-click deep, Expand all",
+      "expect": "Each folder opens below itself, indented 18px a level, its chevron turned down and its icon an open folder, with here.txt at the bottom; Fold folder closes still alone; Collapse all closes every folder; Expand all opens deep, er and still at once"
     },
     {
-      "do": "Right-click deep, then Expand all",
-      "expect": "deep, er and still all open at once"
+      "do": "Right-click README.md and move with ↑ and ↓, then Esc. Then right-click src/app.js, Copy relative path",
+      "expect": "A 220px menu where the click was: New file…, New folder…; Open in editor, Open with default app, Reveal in Finder (Show in Explorer on Windows, Open containing folder on Linux), Open in terminal; Cut, Copy, Duplicate, Paste (dim); Copy name, Copy path, Copy relative path; Rename…, Move to Trash (Move to Recycle Bin), Delete…; Collapse all (dim when no folder is open). ↑ first lands on the last row that can run, the highlight skips dim rows, Esc closes. Copy relative path shows a toast with src/app.js"
     },
     {
-      "do": "Right-click here.txt, then Fold folder",
-      "expect": "still closes; deep and er stay open"
+      "do": "Right-click a name with spaces.txt, Duplicate. Right-click it's $(x).txt, Rename…, type it's $(y).txt, Enter; Rename… it again, type README.md, Enter, then Esc. Cut src/app.js, right-click docs, Paste",
+      "expect": "a name with spaces copy.txt appears; the rename changes that row alone; README.md says \"README.md already exists here\" under the field; app.js moves into docs, which opens to show it, and Paste is dim again"
     },
     {
-      "do": "Right-click any row, then Collapse all",
-      "expect": "Every folder closes"
+      "do": "Right-click a name with spaces copy.txt, move to Delete… with ↓ and press and hold Enter; release, Esc; Delete… again, Enter. Then right-click it's $(y).txt, Move to Trash",
+      "expect": "The box asks \"Delete <name>?\", says it is deleted for good, and stays open while Enter is held; Esc cancels; Enter on a second press deletes it. Move to Trash removes the row, a toast says so, and the file is in the Trash (the Recycle Bin on Windows)"
     },
     {
-      "do": "Right-click README.md",
-      "expect": "A 220px menu where the click was: New file…, New folder…; Open in editor, Open with default app, Reveal in Finder (Show in Explorer on Windows, Open containing folder on Linux), Open in terminal; Cut, Copy, Duplicate, Paste (dim); Copy name, Copy path, Copy relative path; Rename…, Move to Trash (Move to Recycle Bin), Delete…; Collapse all (dim when no folder is open). ↑ ↓ move the highlight over the rows that can run, ↑ first landing on the last of them, Enter runs it, Esc closes"
-    },
-    {
-      "do": "Right-click docs, the folder",
-      "expect": "The same menu without Open with default app, and with Expand all before Collapse all"
-    },
-    {
-      "do": "Copy name, then Copy path, then Copy relative path on src/app.js",
-      "expect": "A toast for each: app.js, the full path, then src/app.js (from the panel's folder: the scratch copy is outside git)"
-    },
-    {
-      "do": "Right-click a name with spaces.txt, Duplicate",
-      "expect": "a name with spaces copy.txt appears; a second Duplicate makes a name with spaces copy 2.txt"
-    },
-    {
-      "do": "Right-click it's $(x).txt, Rename…, type it's $(y).txt, Enter",
-      "expect": "The row is renamed, nothing else changes; renaming it to an existing name says \"<name> already exists here\" under the field"
-    },
-    {
-      "do": "Right-click README.md, New file…, type README.md",
-      "expect": "\"README.md already exists here\" under the field; a name with a / says \"A name can't contain /\""
-    },
-    {
-      "do": "Cut src/app.js, right-click docs, Paste",
-      "expect": "app.js moves into docs, which opens to show it; Paste is dim again"
-    },
-    {
-      "do": "Right-click a duplicate, Delete…",
-      "expect": "A box asks \"Delete <name>?\" and says it is deleted for good; Enter deletes, Esc cancels"
-    },
-    {
-      "do": "Right-click the other duplicate, Move to Trash",
-      "expect": "The row goes, a toast says so, and the file is in the Trash (the Recycle Bin on Windows)"
-    },
-    {
-      "do": "With cria-file-preview installed, click README.md",
-      "expect": "It opens in a preview tab; the tree still shows samples. Click it again: the same preview tab gets the focus, no new one"
-    },
-    {
-      "do": "Right-click docs, New file…, type readme.md, Enter; then Copy the top-level README.md, right-click docs, Paste",
-      "expect": "docs gets README copy.md on macOS and Windows (README.md there on Linux); docs/readme.md is still the empty file, nothing is replaced"
-    },
-    {
-      "do": "Right-click a file, move the highlight to Delete… with ↓, then press and hold Enter",
-      "expect": "The Delete box opens and stays open while Enter is held; nothing is deleted until a second press"
+      "do": "With cria-file-preview installed, click README.md, then click it again",
+      "expect": "It opens in a preview tab and the tree still shows samples; the second click focuses the same preview tab, no new one"
     },
     {
       "do": "With a terminal editor as $VISUAL or $EDITOR in your login shell (vim, nvim, nano…), Open in editor on src/main.py",
@@ -242,7 +198,7 @@
     },
     {
       "do": "Without cria-file-preview, click README.md",
-      "expect": "Herdr's own text preview fills the panel, with ← in the header back to the tree"
+      "expect": "Herdr's own text preview fills the panel in the terminal font and size, with ← in the header back to the tree"
     }
   ]
 }

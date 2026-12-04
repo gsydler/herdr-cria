@@ -4,6 +4,20 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Block prop `"bare": true` draws the panel without its border, corners and background, as Herdr's own Files panel in its new `main` layout (Herdr 0.1.19).
+
+### Changed
+
+- Based on Herdr 0.1.20's Files panel: refreshes stop while Herdr's window isn't focused and catch up when you come back, and a repository with a slow `git status` is checked less often, so big repositories cost far less CPU.
+- Herdr's own preview, shown when Cria file preview isn't installed, uses your terminal font size.
+
+### Fixed
+
+- Moving to another folder stops watching the last one. Before, each folder left a watch open, and past Herdr's limit of 64 the panel no longer refreshed on changes.
+- On Windows with Herdr running your terminals in WSL, the panel lists folders and runs its menu with Linux's commands, instead of PowerShell, which failed there.
+
 ## [0.2.0] - 2026-12-02
 
 ### Security
