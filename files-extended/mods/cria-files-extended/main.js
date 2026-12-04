@@ -1,8 +1,9 @@
-// cria-files-extended: Herdr's Files panel (its `files` 0.1.15) with a right-click menu.
+// cria-files-extended: Herdr's Files panel (its `files` 0.1.20) with a right-click menu.
 // A file opens in cria-file-preview when that mod is installed, in a new tab or a split
 // (block prop `open`: "tab", "split-right", "split-down"), else in Herdr's own
 // read-only preview inside the panel. Block prop `icon_colors: false` paints every
-// row icon in the theme's muted color.
+// row icon in the theme's muted color; `bare: true` drops the border, corners and
+// background, as for Herdr's panel.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, Popup, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, notify, shared, setShared, appHome } from "herdr";
@@ -14,9 +15,55 @@ import { nameError, caseOnly, freeName, pasteProblem } from "./names.js";
 import { baseName, caseBlind, parentOf, relativeTo } from "./paths.js";
 import { recordPreviews } from "./previews.js";
 import { iconFor } from "./icons.js";
-import { systemOf, commands, labels, toolProbe, toolsFrom, win } from "./platform.js";
-import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, TRUSTED, repoKey, isTrusted, statusArgs, gitMarks } from "./listing.js";
+import { commands, labels, toolProbe, toolsFrom, win } from "./platform.js";
+import { systemOf } from "./system.js";
+import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, TRUSTED, repoKey, answers, isTrusted, statusArgs, gitMarks } from "./listing.js";
 import { repoCommand, parseRepo } from "./git-repo.js";
+
+// Herdr's repoStatus, with our own key and git command (statusArgs, pinned to the trusted
+// repository and blind to submodules), so never shared with Herdr's own panels. Every pane
+// of this panel shares these scans; a reload starts them afresh.
+const scans = new Map();
+
+async function repoStatus(repo, on, { after, visiting, urgent, allowInactive }, cx, current) {
+  const key = repoKey(on, repo), now = Date.now();
+  for (const [k, scan] of scans) {
+    if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(k);
+  }
+  while (current()) {
+    let scan = scans.get(key);
+    const pending = scan && !scan.pollAt && !scan.task.is_done();
+    const reusable = answers(scan, { after, urgent }, Date.now());
+    if (!reusable && (!pending || (visiting && scan.started !== undefined && scan.started < after))) {
+      if (!allowInactive && window()?.active === false) return null;
+      const next = {};
+      next.task = cx.spawn(async cx => {
+        await cx.sleep(25); // Let both listeners for a watch batch join before starting Git.
+        if (!allowInactive && window()?.active === false) return;
+        next.started = Date.now();
+        try {
+          next.status = await exec("git", statusArgs(repo), { cwd: repo.top, on });
+        } catch (error) {
+          next.error = error;
+        } finally {
+          const finished = Date.now(), duration = finished - next.started;
+          const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
+          next.watchAt = finished + delay;
+          next.pollAt = finished + Math.max(10000, delay);
+          if (next.status?.code !== 0 && scans.get(key) === next) scans.delete(key);
+        }
+      });
+      scans.set(key, next);
+      scan = next;
+    }
+    // Resume through our own host task, so another copy's close cannot cancel our follow-up work.
+    while (current() && !scan.pollAt && !scan.task.is_done()) await cx.sleep(50);
+    if (!current()) return null;
+    if (!scan.pollAt) continue; // The scanning copy closed or reloaded.
+    return scan;
+  }
+  return null;
+}
 
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 // exec's longest wait: a big copy or delete takes longer than its default 30 seconds.
@@ -31,7 +78,7 @@ async function directory(path, on) {
     if (r.code !== 0) throw new Error(r.stderr || "Cannot list this folder");
     return parseListing(r.stdout, system);
   };
-  try { return await list(systemOf(window()?.platform, on)); }
+  try { return await list(systemOf(window()?.platform, on, settings()?.wsl)); }
   catch (e) {
     // Another machine with no sh is a Windows one, as Herdr's own panel assumes.
     if (on && String(e).includes("cannot start sh: program not found")) return list("windows");
@@ -47,14 +94,25 @@ export default class Files extends View {
     this.last = null; this.unfolds = 0; this.pendingPreviews = new Map();
     this.tools = new Set();
     // Optional programs some menu actions need; Windows has its own (platform.js).
-    const probe = toolProbe(window()?.platform);
+    const probe = toolProbe(systemOf(window()?.platform, null, settings()?.wsl));
     if (probe) cx.spawn(async cx => {
       const r = await exec(...probe).catch(() => null);
       this.tools = toolsFrom(r?.stdout ?? "");
       cx.notify();
     });
     this.refresh(cx);
-    cx.timer.every(10000, cx => this.refresh(cx));
+    cx.timer.every(500, cx => this.refreshIfDue(cx));
+  }
+
+  refreshIfDue(cx) {
+    const active = window()?.active !== false, context = this.context;
+    const refocused = active && this.windowActive === false;
+    this.windowActive = active;
+    if (!context) return;
+    if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
+    if (!active || this.loading) return;
+    const now = Date.now();
+    if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
   }
 
   location() {
@@ -68,13 +126,24 @@ export default class Files extends View {
 
   key() { return JSON.stringify(this.location()); }
 
-  watch(root, cx) {
-    if (this.on || this.watched === root) return;
-    this.watched = root;
-    const context = this.context;
+  watch(root, context, cx) {
+    if (context.on || context.watch?.root === root) return;
+    context.watch?.pending?.cancel();
+    const watch = { root };
+    context.watch = watch;
     cx.spawn(async cx => {
-      try { while (this.context === context) { await watchFolder(root); if (this.current(context)) this.refresh(cx); } }
-      catch { if (this.context === context) this.watched = null; }
+      try {
+        while (this.context === context && context.watch === watch) {
+          watch.pending = watchFolder(root);
+          const paths = await watch.pending;
+          if (paths.length && context.watch === watch && this.current(context)) {
+            context.dirtyAt = Date.now() + 1;
+            this.refreshIfDue(cx);
+          }
+        }
+      } catch {
+        if (context.watch === watch) context.watch = null;
+      }
     });
   }
 
@@ -98,22 +167,43 @@ export default class Files extends View {
 
   refresh(cx) {
     const { cwd, on } = this.location(), next = this.key();
-    if (next !== this.context?.key) {
-      if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+    const visiting = next !== this.context?.key;
+    if (visiting) {
+      if (this.context) {
+        this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+        this.context.watch?.pending?.cancel();
+      }
       const saved = this.saved.get(next);
-      this.context = { key: next, cwd, on }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
-      this.pending = new Set(); this.marks = {}; this.top = null; this.untrusted = null; this.menu?.form?.input.release(); this.menu = null; this.show(null); this.watched = null; this.error = null; this.limited = false;
-      this.loading = false; this.again = false; this.expandCapped = false; this.pendingPreviews.clear(); this.unfolds++;
+      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+      this.pending = new Set(); this.marks = {}; this.top = null; this.untrusted = null; this.menu?.form?.input.release(); this.menu = null; this.show(null); this.error = null; this.limited = false;
+      this.loading = false; this.expandCapped = false; this.pendingPreviews.clear(); this.unfolds++;
       if (saved?.file) this.show(saved.file, cx);
     }
-    if (!cwd) return;
-    // A change during a refresh may be missed by it: refresh once more after.
-    if (this.loading) { this.again = true; return; }
     const context = this.context;
+    const now = Date.now();
+    if (!cwd) {
+      context.catchUp = false;
+      context.dirtyAt = 0;
+      context.pollAt = now + 10000;
+      return;
+    }
+    // A change made by the menu or Trust during a refresh: refresh again once it ends.
+    if (this.loading) { context.catchUp = true; return; }
+    if (context.catchUp && !context.dirtyAt) context.dirtyAt = now + 1;
+    const request = {
+      after: visiting ? now + 1 : context.dirtyAt || (context.lastStatus ?? -1) + 1,
+      visiting,
+      urgent: visiting || context.catchUp,
+      allowInactive: visiting,
+    };
+    context.catchUp = false;
+    context.pollAt = context.watchAt = now + 10000;
     this.loading = true;
     this.limited = false;
     cx.spawn(async cx => {
       try {
+        this.watch(cwd, context, cx);
+        const dirtyAtListing = context.dirtyAt;
         for (const path of ["", ...this.folders]) {
           if (!this.current(context)) return;
           if (path && !this.folders.has(path)) continue;
@@ -125,22 +215,30 @@ export default class Files extends View {
           }
         }
         const found = await exec(...repoCommand(this.system(), cwd), { cwd, on }).catch(() => null);
+        if (!this.current(context)) return;
         const repo = found?.code === 0 ? parseRepo(found.stdout) : null, key = repo && repoKey(on, repo);
         const trusted = Boolean(key) && isTrusted(shared(TRUSTED), key);
-        let marks = {};
+        let marks = {}, covered = dirtyAtListing;
         if (trusted) {
-          const status = await exec("git", statusArgs(repo), { cwd, on }).catch(() => null);
+          const scan = await repoStatus(repo, on, request, cx, () => this.context === context);
+          if (!scan || !this.current(context)) return;
+          const { status, started, pollAt, watchAt } = scan;
+          context.lastStatus = started;
+          context.pollAt = pollAt;
+          context.watchAt = watchAt;
+          covered = Math.min(dirtyAtListing, started);
+          if (request.urgent && request.after > started) context.catchUp = true;
           if (status?.code === 0) marks = gitMarks(status.stdout, repo.top, TOTAL);
+        } else {
+          context.watchAt = Date.now();
         }
         if (!this.current(context)) return;
+        if (context.dirtyAt <= covered) context.dirtyAt = 0;
         this.marks = marks; this.top = repo?.top ?? null; this.untrusted = repo && !trusted ? key : null;
-        this.error = null; this.watch(cwd, cx);
+        this.error = null;
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
-        if (this.context === context) {
-          this.loading = false;
-          if (this.again) { this.again = false; this.refresh(cx); }
-        }
+        if (this.context === context) this.loading = false;
         cx.notify();
       }
     });
@@ -152,6 +250,7 @@ export default class Files extends View {
     if (!key) return;
     setShared(TRUSTED, [...(Array.isArray(list) ? list : []), key]);
     this.untrusted = null;
+    if (this.context) this.context.catchUp = true;
     this.refresh(cx);
   }
 
@@ -217,7 +316,6 @@ export default class Files extends View {
         const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
         this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true,
           value: text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text,
-          font_family: settings().font_family, font_size: 12,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
       } catch { if (this.file === path && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
@@ -311,7 +409,7 @@ export default class Files extends View {
     const desktop = (command, what) => this.exec(command).catch(failed(what));
     const copy = (text, what) => { cx.write_to_clipboard(text); notify({ title: `${what} copied to the clipboard`, body: text, level: "success", timeout: 2500 }); };
     switch (id) {
-      case "editor": return openInEditor(file, on).catch(failed("open the editor"));
+      case "editor": return openInEditor(file, on, system).catch(failed("open the editor"));
       case "default": return desktop(cmd.open(file), "open the file");
       case "reveal": return desktop(cmd.reveal(file), names.reveal.toLowerCase());
       case "terminal":
@@ -348,7 +446,7 @@ export default class Files extends View {
     });
   }
 
-  system() { return systemOf(window()?.platform, this.on); }
+  system() { return systemOf(window()?.platform, this.on, settings()?.wsl); }
   commands(file) { return commands(this.system(), this.tools, file); }
 
   async exec([program, args]) {
@@ -369,6 +467,8 @@ export default class Files extends View {
         const folder = await work();
         if (this.context !== context) return;
         if (folder && !this.folders.has(folder)) this.toggle(folder, cx);
+        // A fresh git status, even after a slow one: the person just changed a file.
+        context.catchUp = true;
         this.refresh(cx);
       } catch (e) { failed(what)(e); }
       finally { cx.notify(); }
@@ -496,15 +596,21 @@ export default class Files extends View {
 
   render(cx) {
     if (this.key() !== this.context?.key) this.refresh(cx);
+    else this.refreshIfDue(cx);
     if (this.pendingPreviews.size) this.recordNewPreviews();
     const t = theme(), menu = this.menu;
-    return v_flex().id("files").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
+    const font = this.code ? settings() : null;
+    const bare = props()?.bare === true;
+    return v_flex().id("files").relative().size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .track_focus(this.menuFocus).on_key_down((e, cx) => this.menuKey(e, cx))
       .on_mouse_down("right", (e, cx) => this.openMenu(e, cx))
-      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+        .when(bare, el => el.text_size(12.5))
+        .when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
-        .child(div().font_semibold().child("Files"))
-        .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.file ?? (this.root ? baseName(this.root) : ""))))
+        .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
+        .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? (this.root ? baseName(this.root) : ""))))
       .when(!this.file && Boolean(this.untrusted), el => el.child(h_flex().h(30).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .bg(t.surface).text_size(12).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child("Trust this repository for git tracking?"))
@@ -513,7 +619,7 @@ export default class Files extends View {
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(this.expandCapped, el => el.child(div().p(8).text_size(11).text_color(t.dim).child(`Expand all stopped at ${EXPAND_LIMIT} folders`)))))
-      .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
+      .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
       .when(Boolean(menu), el => el.child(Popup.new("files-menu-anchor", div().size(0)).absolute().left(menu.x).top(menu.y).anchor("top_left").content(this.menuView(t))));
   }
 }

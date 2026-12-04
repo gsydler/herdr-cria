@@ -42,7 +42,7 @@ export class FileMenu {
       .cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { closeOverlay(overlay); run(cx); })
       .child(label);
     const opens = [
-      can.editor && item("editor", "Open in editor", () => openInEditor(file, on).catch(failed("open the editor"))),
+      can.editor && item("editor", "Open in editor", () => openInEditor(file, on, this.system).catch(failed("open the editor"))),
       can.open && item("default", "Open with default app", () => desktop(can.open(file), "open the file")),
       can.reveal && item("reveal", reveal, () => desktop(can.reveal(file), reveal.toLowerCase())),
     ].filter(Boolean);

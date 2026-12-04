@@ -8,8 +8,9 @@ A [Herdr](https://herdr.dev) mod: Herdr's Files panel with a right-click menu an
 
 **The tree**
 
-- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on every change on disk. Marks show in a repository once you click **Trust** in the bar at the top of the panel: `git status` runs programs a repository's own settings name, and a downloaded folder can bring its own.
+- Herdr's Files panel as it is: the focused pane's folder, folders that open and close, git's marks (A, M, D, U), refreshed on a change on disk and every 10 seconds, paused while Herdr's window isn't focused (catching up when you come back) and less often after a slow `git status`. Marks show in a repository once you click **Trust** in the bar at the top of the panel: `git status` runs programs a repository's own settings name, and a downloaded folder can bring its own.
 - An icon for each kind of file (code, scripts, data, config, text, PDF, tables, images, video, audio, archives, databases, fonts, diffs, keys, lock files), painted with your theme's colors. `"icon_colors": false` makes them all one color.
+- `"bare": true` draws the panel without its border, corners and background, as Herdr's own Files panel in its `main` layout.
 - With [cria-file-preview](../file-preview/) installed, a click opens the file there: in a new tab, or a split to the right or below (`"open"`). A file already open is brought forward instead of opened again, and the tree stays on its folder. Without it, Herdr's own preview shows the file in the panel.
 
 **The right-click menu**
@@ -38,8 +39,10 @@ herdr-app check ~/.config/herdr-app/mods/cria-files-extended
 The mod adds nothing to your layout (`"place": "none"`). The installing agent offers to swap it in for your Files panel: in the panel's block, `"mod": "cria-files-extended"`, and if your layout is one of Herdr's, it clones the layout first. `RECIPE.md` ("Install") has the steps, and how to undo them. The block's `props`:
 
 ```json
-{ "mod": "cria-files-extended", "props": { "open": "split-right", "icon_colors": true } }
+{ "mod": "cria-files-extended", "props": { "open": "split-right", "icon_colors": true, "bare": true } }
 ```
+
+`bare` draws the panel without its border, corners and background, as Herdr's `main` layout shows its own Files panel; keep it when you swap that panel.
 
 **With cria-file-preview.** Install them in either order; each works alone. This panel looks for cria-file-preview at each click, so adding it later needs nothing more. If you added cria-file-preview first and let it patch your Files panel, this panel replaces that patched copy, and the installing agent offers to delete it.
 
@@ -47,7 +50,7 @@ The mod adds nothing to your layout (`"place": "none"`). The installing agent of
 
 Herdr asks you to know this before adding a mod:
 
-- **Runs programs:** on macOS and Linux, `sh` to list folders and for New, Rename, Paste, Duplicate and Delete (`mkdir`, `mv`, `cp`, `rm`); `git` to find the repository, and for the marks in one you trusted; `open`, or `xdg-open` and `gio` on Linux, for Open, Reveal and the Trash, and macOS 15's `trash`; your login shell (to read `$EDITOR`) and your editor. On Windows, PowerShell does all of it, loads your PowerShell profile to read `$EDITOR` (Notepad when it's unset), and runs `git` only after checking the folder's git data names no other computer, since Windows would offer it your credentials. A file's path reaches each program as an argument, never as part of a script.
+- **Runs programs:** on macOS and Linux, `sh` to list folders and for New, Rename, Paste, Duplicate and Delete (`mkdir`, `mv`, `cp`, `rm`); `git` to find the repository, and for the marks in one you trusted; `open`, or `xdg-open` and `gio` on Linux, for Open, Reveal and the Trash, and macOS 15's `trash`; your login shell (to read `$EDITOR`) and your editor. On Windows, PowerShell does all of it, loads your PowerShell profile to read `$EDITOR` (Notepad when it's unset), and runs `git` only after checking the folder's git data names no other computer, since Windows would offer it your credentials. When Herdr runs your terminals in WSL, the Linux programs above run inside that distribution instead. A file's path reaches each program as an argument, never as part of a script.
 - **Changes files** only when you pick New, Rename, Paste, Duplicate, Move to Trash or Delete. Delete asks first and deletes for good; Move to Trash can be undone from the Trash. On Windows, a network share mapped to a drive letter may have no Recycle Bin, and Windows then deletes for good; and a name ending in a dot or a space can't be deleted, trashed, renamed or moved, because Windows would act on the item without them.
 - **Reads** the folders it shows, and the file Herdr's preview shows, wherever they are. On Windows, it also reads the git data of the nearest repository above the folder (`.git`, `commondir`, `config`), to check it names no other computer before `git` runs.
 - **Never reaches the network**, and writes nothing of its own but the list of repositories you trusted, in Herdr's shared values.
@@ -56,7 +59,7 @@ Herdr asks you to know this before adding a mod:
 
 - **macOS:** everything. Move to Trash needs macOS 15 or later.
 - **Linux:** everything with `xdg-open` (Open, Reveal) and `gio` (Trash); without them those rows are left out.
-- **Windows:** everything, with nothing to install: PowerShell does the work. The tests run the listing and the menu's commands there in CI; Open, Reveal and the Recycle Bin are tested for their form only.
+- **Windows:** everything, with nothing to install: PowerShell does the work. The tests run the listing and the menu's commands there in CI; Open, Reveal and the Recycle Bin are tested for their form only. When Herdr runs your terminals in WSL (Settings › Machines), the folders are Linux ones, so the panel uses Linux's commands, as on Linux; the tests cover that choice, not a run in WSL.
 - **Another machine** (a remote Herdr space): the tree and the menu's file actions, through `sh`. A remote Windows machine lists its folders but its menu actions fail.
 
 ## Development

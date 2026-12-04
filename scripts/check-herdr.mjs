@@ -31,6 +31,16 @@ const IMPORTS = ["gpui-kit", "gpui-base", "herdr", "fs/promises"];
 const RECIPE_SECTIONS = ["What you see", "How it behaves", "Built from", "Watch out", "Done when"];
 // Files the app writes into a mod folder (AGENTS.md: jsconfig.json, .d.ts): never committed.
 const GENERATED = /(^|\/)(jsconfig\.json|[^/]+\.d\.ts)$/;
+// A write to globalThis or to something hanging off it: an assignment of any kind, ++ or --,
+// delete, Object.assign or defineProperty on it, or a call that changes a Map, Set or array.
+const GLOBAL_REF = String.raw`\bglobalThis\b(?:\s*(?:\??\.\s*[\w$]+|(?:\?\.)?\[[^\]]*\]))*`;
+const GLOBAL_WRITE = new RegExp([
+  String.raw`${GLOBAL_REF}\s*(?:\*\*|<<|>>>?|\?\?|\|\||&&|[-+*/%&|^])?=(?!=)`,
+  String.raw`(?:\+\+|--)\s*${GLOBAL_REF}|${GLOBAL_REF}\s*(?:\+\+|--)`,
+  String.raw`\bdelete\s+globalThis\b`,
+  String.raw`\bObject\.(?:assign|defineProperty|defineProperties)\s*\(\s*globalThis\b`,
+  String.raw`${GLOBAL_REF}\s*\??\.\s*(?:set|delete|clear|push|splice|add)\s*(?:\?\.\s*)?\(`,
+].join("|"));
 const SECRETS = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{36}\b/, /\bAKIA[0-9A-Z]{16}\b/, /\bxox[baprs]-[A-Za-z0-9-]{10,}/, /\bsk-[A-Za-z0-9_-]{20,}/];
 
 function walk(dir, out = []) {
@@ -177,7 +187,7 @@ function checkEntry(entry) {
       if (/\brequire\s*\(/.test(bare)) error(`${file}: require() doesn't exist in a mod; use import`);
       if (/^await\b/m.test(bare)) error(`${file}: top-level await; use cx.spawn in init`);
       // AGENTS.md ("A mod"): side effects on globalThis survive a reload, and a cx belongs to one callback.
-      if (/\bglobalThis\b/.test(bare)) warn(`${file}: globalThis outlives a reload; keep side effects out of the module's top level`);
+      if (GLOBAL_WRITE.test(bare)) warn(`${file}: what a mod writes to globalThis outlives a reload; keep side effects out of the module's top level`);
       if (/\bthis\.\w+\s*=\s*cx\b(?!\s*[.([])/.test(bare)) warn(`${file}: keeps a cx for later; use the one each callback gets`);
 
       for (const [, spec] of text.matchAll(/^\s*import\s[^;]*?from\s+["']([^"']+)["']/gm)) {
