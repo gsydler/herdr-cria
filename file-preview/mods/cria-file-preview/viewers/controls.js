@@ -20,8 +20,8 @@ export const rawToggle = (state, view, language) => segmented([
 ]);
 
 /** Wrap lines, for a view showing state.editor. */
-export const wrapButton = (state, language) => iconButton("wrap", "wrap", wraps(state.editor) ? "Don't wrap long lines" : "Wrap long lines",
-  wraps(state.editor), () => toggleWrap(state, language));
+export const wrapButton = (state) => iconButton("wrap", "wrap", wraps(state.editor) ? "Don't wrap long lines" : "Wrap long lines",
+  wraps(state.editor), () => toggleWrap(state));
 
 /** A 28px icon button from this mod's folder; `on` draws it pressed. */
 export function iconButton(id, icon, tip, on, run) {

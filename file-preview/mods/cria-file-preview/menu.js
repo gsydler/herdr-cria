@@ -3,10 +3,11 @@
 // can't do is left out, and opening and revealing need the file on this computer.
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { props, theme, openOverlay, closeOverlay, notify, exec, home, window } from "herdr";
+import { props, theme, openOverlay, closeOverlay, notify, exec, home, window, settings } from "herdr";
 import { openInEditor } from "./editor.js";
 import { dirname, native, relativePath } from "./paths.js";
-import { systemOf, commands, revealLabel } from "./platform.js";
+import { commands, revealLabel } from "./platform.js";
+import { systemOf } from "./system.js";
 import { repoCommand, parseRepo } from "./git-repo.js";
 
 const ROW = 30;
@@ -18,7 +19,7 @@ export function openMenu(file, on) {
 export class FileMenu {
   init(_props, cx) {
     const { file, on } = props();
-    this.system = systemOf(window()?.platform, on);
+    this.system = systemOf(window()?.platform, on, settings()?.wsl);
     this.tools = new Set();
     this.relative = relativePath(file, null, home());
     cx.spawn(async (cx) => {

@@ -239,11 +239,14 @@ test("imageExtension: images the preview draws, nothing else", () => {
   assert.equal(imageExtension("image/tiff"), null);
 });
 
-import { systemOf, commands, revealLabel } from "../mods/cria-file-preview/platform.js";
+import { commands, revealLabel } from "../mods/cria-file-preview/platform.js";
+import { systemOf } from "../mods/cria-file-preview/system.js";
 
 test("platform commands: open and reveal per system, none for a remote file", () => {
   assert.equal(systemOf("macos", null), "macos");
   assert.equal(systemOf("macos", "box"), "remote");
+  assert.equal(systemOf("windows", null, "Ubuntu"), "linux");
+  assert.equal(systemOf("windows", "box", "Ubuntu"), "remote");
   assert.deepEqual(commands("macos", new Set()).reveal("/a/b.md"), ["open", ["-R", "/a/b.md"]]);
   assert.deepEqual(commands("linux", new Set(["xdg-open"])).reveal("/a/b.md"), ["xdg-open", ["/a"]]);
   assert.equal(commands("linux", new Set()).open, undefined);

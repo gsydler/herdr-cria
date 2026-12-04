@@ -6,10 +6,6 @@
 import { dirname, native } from "./paths.js";
 import { editorCommand } from "./editor-command.js";
 
-export function systemOf(platform, on) {
-  return on ? "remote" : platform;
-}
-
 // PowerShell reads everything after -Command as script and takes no argv, so each value
 // reaches it as character codes, which leave nothing to quote or escape. Scripts use no
 // double quotes: Windows PowerShell 5 mangles them on its command line. A failure

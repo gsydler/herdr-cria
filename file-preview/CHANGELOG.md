@@ -4,6 +4,19 @@ Every change people using the mod would notice. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- When Herdr runs your terminals in WSL, a file there gets Linux's commands, as on Linux: its text, Copy path and Open in editor work. Its images and PDFs don't show yet.
+
+### Changed
+
+- Code and Raw views use your terminal's font size, not a fixed 13px.
+- **Wrap lines** switches the open view in place, keeping your place in the file, instead of going back to the top.
+
+### Fixed
+
+- Following a Markdown link to another folder stops watching the old one at once, not at its next change.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
