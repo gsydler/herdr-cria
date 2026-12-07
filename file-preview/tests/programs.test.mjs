@@ -269,9 +269,11 @@ function fakeEditor() {
   return { program, out };
 }
 
+// Windows creates the file before echo writes into it, and may hold it while writing: wait for the text.
 async function opened(out) {
-  for (let i = 0; i < 100 && !existsSync(out); i++) await new Promise((done) => setTimeout(done, 100));
-  return readFileSync(out, "utf8").trim();
+  const text = () => { try { return readFileSync(out, "utf8").trim(); } catch { return ""; } };
+  for (let i = 0; i < 100 && !text(); i++) await new Promise((done) => setTimeout(done, 100));
+  return text();
 }
 
 for (const [form, value] of [["quoted", (p) => `"${p}" --wait`], ["unquoted", (p) => `${p} --wait`], ["with no flag", (p) => p]]) {
