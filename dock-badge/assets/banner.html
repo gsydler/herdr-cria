@@ -49,7 +49,8 @@
   li svg { width: 15px; height: 15px; fill: none; stroke: #c3c7e6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   li em { font-style: normal; font-size: 17px; color: var(--dim); margin-left: 4px; }
 
-  /* A Dock: three generic app tiles, the middle one Herdr's place, with its badge. */
+  /* A Dock: two generic app tiles around Herdr's own icon, with its badge. The icon file keeps
+     macOS's transparent margin, so it is drawn larger than its tile: 160px puts the tile at 128px. */
   .stage { position: absolute; left: 680px; top: 200px; width: 540px; height: 270px; }
   .label {
     position: absolute; left: 50%; top: 0; transform: translateX(-50%);
@@ -65,9 +66,8 @@
   }
   .app { position: relative; width: 128px; height: 128px; border-radius: 30px; border: 1px solid #4b4f68; background: var(--tile); }
   .app.side { opacity: 0.45; transform: scale(0.86); }
-  .app.herdr { background: linear-gradient(160deg, #2b2e42, #1c1e2b); display: grid; place-items: center; }
-  .app.herdr span { font-family: "Geist Mono", monospace; font-size: 46px; color: var(--lavender); }
-  .app.herdr span b { color: var(--peach); font-weight: 400; }
+  .app.herdr { background: none; border: none; }
+  .app.herdr img { position: absolute; left: -16px; top: -16px; width: 160px; height: 160px; }
   .badge {
     position: absolute; top: -14px; right: -14px; min-width: 52px; height: 52px; padding: 0 14px;
     border-radius: 26px; background: var(--badge); color: #fff;
@@ -77,6 +77,7 @@
   .dot { position: absolute; left: 50%; bottom: -16px; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: var(--dim); }
 </style>
 
+<!-- herdr-icon.png is Herdr's app icon, the 512px image in Herdr.app's Herdr.icns, under Herdr's Apache License 2.0 (../NOTICE). -->
 <!-- The four icons are Lucide's message-circle-question, git-branch, refresh-cw and eye-off.
 ISC License
 
@@ -116,7 +117,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   <div class="label">Herdr</div>
   <div class="dock">
     <div class="app side"></div>
-    <div class="app herdr"><span><b>&gt;</b>_</span><div class="badge">2</div><div class="dot"></div></div>
+    <div class="app herdr"><img src="herdr-icon.png" alt=""><div class="badge">2</div><div class="dot"></div></div>
     <div class="app side"></div>
   </div>
 </div>
