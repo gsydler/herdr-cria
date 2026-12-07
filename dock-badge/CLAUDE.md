@@ -34,4 +34,4 @@ Two steps: the count (an agent and its sub-agent, updated without touching Herdr
 
 ## The banner
 
-`preview.png` is the banner `scripts/banner.sh dock-badge` renders from `assets/banner.html`. There is no screenshot in it: the mod draws nothing in the window, and `herdr-app shot` can't capture the Dock. The banner draws a Dock with a generic app icon and its badge in HTML and CSS; change it there and re-render (release-check skill, `PREVIEW.md`, step 7).
+`preview.png` is the banner `scripts/banner.sh dock-badge` renders from `assets/banner.html`. There is no screenshot in it: the mod draws nothing in the window, and `herdr-app shot` can't capture the Dock. The banner draws a Dock in HTML and CSS: Herdr's own app icon (`assets/herdr-icon.png`, taken from `Herdr.app/Contents/Resources/Herdr.icns`; `NOTICE` credits it) with its badge, between two generic tiles. Change it there and re-render (release-check skill, `PREVIEW.md`, step 7).
