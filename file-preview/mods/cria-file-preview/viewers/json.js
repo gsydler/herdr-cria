@@ -31,13 +31,13 @@ export default {
     const t = theme();
     if (state.error) return h_flex().gap(6).items_center()
       .child(div().max_w(420).truncate().text_size(12).text_color(t.ansi1).child(`Invalid JSON: ${state.error}`))
-      .child(wrapButton(state, "json"));
+      .child(wrapButton(state));
     const open = [...state.all].every((p) => state.expanded.has(p));
     return h_flex().gap(6).items_center()
       .when(!state.raw && state.all.size > 1, (el) => el.child(iconButton("fold", open ? "collapse" : "expand",
         open ? "Collapse all (alt-click a row: just its branch)" : "Expand all (alt-click a row: just its branch)", false,
         () => { state.expanded = open ? new Set([""]) : new Set(state.all); refresh(state); })))
-      .when(state.raw, (el) => el.child(wrapButton(state, "json")))
+      .when(state.raw, (el) => el.child(wrapButton(state)))
       .child(rawToggle(state, "Tree", "json"));
   },
 

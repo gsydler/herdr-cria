@@ -23,7 +23,7 @@ export default {
 
   toolbar: (state) => h_flex().gap(8).items_center().text_size(12).text_color(theme().dim)
     .child(`${state.body.length.toLocaleString()}${state.truncated ? "+" : ""} rows × ${state.widths.length} columns`)
-    .when(state.raw, (el) => el.child(wrapButton(state, "text")))
+    .when(state.raw, (el) => el.child(wrapButton(state)))
     .child(rawToggle(state, "Table", "text")),
 
   render(state) {

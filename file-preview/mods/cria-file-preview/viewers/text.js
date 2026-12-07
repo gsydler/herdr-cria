@@ -3,7 +3,7 @@ import { Editor, EditorState } from "gpui-base";
 import { readTextFile, exec, theme, settings, window } from "herdr";
 import { GONE, withoutBom, readFailure, tooLong, wholeLines } from "../text-file.js";
 import { programs } from "../programs.js";
-import { systemOf } from "../platform.js";
+import { systemOf } from "../system.js";
 
 const LIMIT = 400000;
 const HEAD = 4 * 1024 * 1024; // more than LIMIT characters in any encoding; readTextFile stops at 1 MiB
@@ -26,13 +26,13 @@ export async function readLongText(file, on) {
     throw new Error(readFailure(String(e?.message ?? e)));
   });
   if (!long) return { text: checked(text), cut: false };
-  const r = await exec(...programs(systemOf(window()?.platform, on)).head(file, HEAD), { on });
+  const r = await exec(...programs(systemOf(window()?.platform, on, settings()?.wsl)).head(file, HEAD), { on });
   if (r.code !== 0) throw new Error(r.stderr.trim() || "Cannot read this file");
   return { text: checked(wholeLines(r.stdout)), cut: true };
 }
 
 // Whether long lines wrap: the person's last choice, kept across restarts, for
-// every editor made from then on. An editor can't change it once made.
+// every editor made from then on.
 const WRAP = "cria-file-preview.wrap", wrapped = new WeakMap();
 const wrapping = () => localStorage.getItem(WRAP) === "true";
 export const wraps = (editor) => wrapped.get(editor) ?? false;
@@ -41,17 +41,19 @@ export function codeState(text, language) {
   const t = theme(), wrap = wrapping();
   const editor = EditorState.new({ language, readonly: true, soft_wrap: wrap,
     value: text.length > LIMIT ? text.slice(0, LIMIT) + "\n… (file truncated)" : text,
-    font_family: settings().font_family, font_size: 13,
+    font_family: settings().font_family, font_size: settings().font_size ?? 13,
     syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
   wrapped.set(editor, wrap);
   return editor;
 }
 
-/** Wrap on or off from now on, and state.editor made again from state.text with it. */
-export function toggleWrap(state, language) {
-  localStorage.setItem(WRAP, String(!wraps(state.editor)));
-  state.editor?.release();
-  state.editor = codeState(state.text, language);
+/** Wrap on or off from now on, state.editor included, keeping its text and selection. */
+export function toggleWrap(state) {
+  const wrap = !wraps(state.editor);
+  localStorage.setItem(WRAP, String(wrap));
+  if (!state.editor) return;
+  state.editor.set_soft_wrap(wrap);
+  wrapped.set(state.editor, wrap);
 }
 
 export const codeView = (state) => Editor.new(state).flex_1().min_h(0);

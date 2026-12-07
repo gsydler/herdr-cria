@@ -5,7 +5,7 @@
 // the name or the full path) and its size, the viewer's own controls, and the ⋯ menu.
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, theme, notify, watchFolder, shared, setShared, exec, window } from "herdr";
+import { props, theme, notify, watchFolder, shared, setShared, exec, window, settings } from "herdr";
 import { viewerFor, basename } from "./kinds.js";
 import { dirname, native, localPath, samePath, changedFile } from "./paths.js";
 import { VIEWERS } from "./viewers/index.js";
@@ -14,13 +14,13 @@ import { iconButton } from "./viewers/controls.js";
 import { previewId, MOVED } from "./open-file.js";
 import { formatSize } from "./size.js";
 import { programs } from "./programs.js";
-import { systemOf } from "./platform.js";
+import { systemOf } from "./system.js";
 
 export class Preview {
   init(_props, cx) {
     const { file, on = null } = props() ?? {};
     this.on = on;
-    this.system = systemOf(window()?.platform, on);
+    this.system = systemOf(window()?.platform, on, settings()?.wsl);
     this.history = [];
     this.size = { width: 900, height: 700 };
     this.show(file && localPath(file, this.system), cx);
@@ -57,11 +57,13 @@ export class Preview {
 
   watch(cx) {
     if (this.on) return;
+    this.watching?.pending?.cancel();
     const file = this.file, token = this.watching = {};
     cx.spawn(async (cx) => {
       try {
         while (this.watching === token) {
-          const changed = await watchFolder(dirname(file));
+          token.pending = watchFolder(dirname(file));
+          const changed = await token.pending;
           if (this.watching === token && changedFile(changed, file)) this.show(file, cx, true);
         }
       } catch {}
@@ -92,7 +94,7 @@ export class Preview {
     this.state = null;
   }
 
-  close() { this.watching = null; this.release(); }
+  close() { this.watching?.pending?.cancel(); this.watching = null; this.release(); }
 
   // The name or the folder, which a click copies: the name, or the file's full path.
   copier(id, label, what, t) {

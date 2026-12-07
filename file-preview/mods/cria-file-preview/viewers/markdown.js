@@ -82,7 +82,7 @@ export default {
     return h_flex().gap(6).items_center()
       .when(headings > 1 && !state.raw, (el) => el.child(iconButton("toc", "toc", state.contents ? "Hide the ToC" : "Show the ToC", state.contents,
         () => { state.contents = !state.contents; })))
-      .when(state.raw, (el) => el.child(wrapButton(state, "markdown")))
+      .when(state.raw, (el) => el.child(wrapButton(state)))
       .child(rawToggle(state, "Preview", "markdown"));
   },
 

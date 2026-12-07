@@ -9,7 +9,7 @@ export default {
     const text = (await readLongText(file, env.on)).text, language = languageOf(file);
     return { text, language, editor: codeState(text, language) };
   },
-  toolbar: (state) => wrapButton(state, state.language),
+  toolbar: (state) => wrapButton(state),
   render: (state) => codeView(state.editor),
   release: (state) => state.editor?.release(),
 };
